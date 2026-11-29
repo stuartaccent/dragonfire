@@ -54,7 +54,7 @@
   <label class="chk"><input type="checkbox" id="optRain"> 🌧 Rain (K)</label>
   <label class="chk"><input type="checkbox" id="optShowers"> 🌦 Rain showers on a timer</label>
   <div id="sliders"></div><button id="tuneReset" type="button">Reset sliders to defaults</button>
-  <button id="bestReset" type="button">Reset best score</button></details>
+  <button id="bestReset" type="button">Reset best score &amp; burn record</button></details>
 <div id="controls"><h3>Controls</h3><table>
   <tr><td>← → / A D</td><td>Turn</td></tr>
   <tr><td>↑ ↓ / W S</td><td>Dive / climb (flying) · forward / back (walking)</td></tr>
@@ -773,9 +773,11 @@ let burntCount = 0;
 
 // ---------- score, combos, missions ----------
 let score = 0, best = 0, combo = 0, comboTimer = 0, comboMult = 1;
-try { best = Math.max(0, +localStorage.getItem('dragonBest') || 0); } catch {}
+let bestBurnt = 0; // most things burned at once (saves and rebuilds lower the live count, not this)
+try { best = Math.max(0, +localStorage.getItem('dragonBest') || 0); bestBurnt = Math.max(0, +localStorage.getItem('dragonBestBurnt') || 0); } catch {}
 document.getElementById('bestReset').addEventListener('click', () => {
-  best = score; try { localStorage.setItem('dragonBest', best); } catch {} hudTimer = 0;
+  best = score; bestBurnt = burntCount;
+  try { localStorage.setItem('dragonBest', best); localStorage.setItem('dragonBestBurnt', bestBurnt); } catch {} hudTimer = 0;
 });
 function addScore(pts) {
   score += pts;
@@ -835,7 +837,7 @@ function updateHud(dtS) {
     (m.goal > 1 ? ` (${Math.min(mission.progress, m.goal)}/${m.goal})` : '') +
     (m.time && mission.progress > 0 ? ` · ${Math.ceil(mission.timeLeft)}s` : '');
   hud.innerHTML = `🏆 Score ${score.toLocaleString()} · Best ${best.toLocaleString()}` +
-    `<div class="sub">🔥 ${burntCount} / ${flammable.length} burned` + (savedCount ? ` · 💧 ${savedCount} saved` : '') + (rebuiltCount ? ` · 🔨 ${rebuiltCount} rebuilt` : '') +
+    `<div class="sub">🔥 ${burntCount} / ${flammable.length} burned (best ${bestBurnt})` + (savedCount ? ` · 💧 ${savedCount} saved` : '') + (rebuiltCount ? ` · 🔨 ${rebuiltCount} rebuilt` : '') +
     (opts.showers && !opts.rain ? (showerOn ? ` · 🌧 ${Math.ceil(T.showerLength - showerT)}s` : ` · ☀ rain in ${Math.ceil(T.showerEvery - showerT)}s`) : '') +
     (lossShown ? ` · <span class="loss">−${lossShown} 💧</span>` : '') +
     (combo > 1 && comboMult > 1 ? ` · <span class="combo">COMBO ×${comboMult}</span>` : '') +
@@ -852,6 +854,7 @@ function ignite(b) {
     m.userData.base = m.material.color.clone();
   });
   burntCount++;
+  if (burntCount > bestBurnt) { bestBurnt = burntCount; try { localStorage.setItem('dragonBestBurnt', bestBurnt); } catch {} }
   // combo: things catching within 2.5 s of each other; multiplier climbs every 4, up to ×5
   combo++; comboTimer = 2.5; comboMult = Math.min(5, 1 + Math.floor((combo - 1) / 4));
   b.pts = (b.tree ? 5 : 10) * comboMult; addScore(b.pts); // remembered so a save can take it back
