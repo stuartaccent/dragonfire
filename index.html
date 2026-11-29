@@ -501,6 +501,56 @@ for (let i = 0; i < PEOPLE; i++) {
 }
 const personMatrix = new THREE.Matrix4(), personQuat = new THREE.Quaternion(), personPos = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), ONE = new THREE.Vector3(1, 1, 1);
 
+// ---------- sheep: flocks grazing in the fields outside town; swoop low to snatch one ----------
+const SHEEP = 60, legGeo = x => tinted(box, '#2a2622').scale(0.18, 0.6, 0.18).translate(x[0], 0.3, x[1]);
+const sheepMesh = new THREE.InstancedMesh(mergeGeometries([
+  tinted(ball, '#f2efe6').scale(0.75, 0.6, 1).translate(0, 0.95, 0),
+  tinted(box, '#2a2622').scale(0.4, 0.45, 0.5).translate(0, 1.15, 1),
+  ...[[-0.35, 0.5], [0.35, 0.5], [-0.35, -0.5], [0.35, -0.5]].map(legGeo),
+]), townMat, SHEEP);
+sheepMesh.frustumCulled = false; scene.add(sheepMesh);
+const FLOCKS = [[250, 25], [-250, -25], [25, -250], [-25, 250], [230, 230], [-230, -230]] // offsets from the castle
+  .map(([x, z]) => ({ x: CX + x, z: CZ + z }));
+const sheep = Array.from({ length: SHEEP }, (_, i) => {
+  const home = FLOCKS[i % FLOCKS.length];
+  return { home, x: home.x + (Math.random() - 0.5) * 20, z: home.z + (Math.random() - 0.5) * 20, heading: Math.random() * 6.3, panic: 0, gone: 0, step: 0 };
+});
+const ZERO = new THREE.Vector3();
+// shortcut: sheep ignore trees/solids (open fields only); add collide() if flocks move into the forest
+function updateSheep(dtS) {
+  const dp = dragon.position;
+  for (let i = 0; i < SHEEP; i++) {
+    const s = sheep[i];
+    if (s.gone > 0) { // snatched: back in the flock after a while
+      if ((s.gone -= dtS) <= 0) { s.x = s.home.x + (Math.random() - 0.5) * 20; s.z = s.home.z + (Math.random() - 0.5) * 20; }
+      else { personMatrix.compose(ZERO, personQuat.identity(), ZERO); sheepMesh.setMatrixAt(i, personMatrix); continue; }
+    }
+    const d = Math.hypot(dp.x - s.x, dp.z - s.z);
+    if (d < 3.5 && dp.y < 5) { // caught
+      s.gone = 60; addScore(50); banner('🐑 Sheep snatched! +50', 1.5); if (ac) growl(); missionEvent('snatch');
+      continue;
+    }
+    // bolt away from a low dragon or its fire
+    let fx = null, fz = null;
+    if (dp.y < 22 && d < 25) { fx = dp.x; fz = dp.z; }
+    else for (const q of breathPts) if (q.y < 15 && Math.abs(q.x - s.x) < 14 && Math.abs(q.z - s.z) < 14) { fx = q.x; fz = q.z; break; }
+    if (fx !== null) { s.panic = 3; s.heading = Math.atan2(s.x - fx, s.z - fz); }
+    const running = s.panic > 0;
+    if (running) s.panic -= dtS;
+    else { // graze: amble about, drifting back toward the flock if strayed
+      s.heading += (Math.random() - 0.5) * 2 * dtS;
+      if (Math.hypot(s.x - s.home.x, s.z - s.home.z) > 25) s.heading = Math.atan2(s.home.x - s.x, s.home.z - s.z);
+    }
+    const sp = running ? 6 : 0.4;
+    s.x += Math.sin(s.heading) * sp * dtS; s.z += Math.cos(s.heading) * sp * dtS;
+    s.step += dtS * (running ? 16 : 3);
+    personPos.set(s.x, running ? Math.abs(Math.sin(s.step)) * 0.4 : 0, s.z);
+    personQuat.setFromAxisAngle(UP, s.heading);
+    personMatrix.compose(personPos, personQuat, ONE); sheepMesh.setMatrixAt(i, personMatrix);
+  }
+  sheepMesh.instanceMatrix.needsUpdate = true;
+}
+
 // everything solid casts and catches shadows (sprites below are added after, so they don't)
 scene.traverse(o => { if (o.isMesh) o.castShadow = o.receiveShadow = true; });
 
@@ -556,6 +606,7 @@ const TUNING = [
   ['#', 'Townsfolk'],
   ['bravery',      'Firefighters (% of townsfolk)', 0,  100,   5,      50],
   ['waterNeeded',  'Water to save a house',         0.5, 15,   0.5,    3],
+  ['rebuildAfter', 'Rebuild ruins after (s, 0 = never)', 0, 600, 10,   120],
 ];
 const SLIDERS = TUNING.filter(e => e[0] !== '#');
 const T = Object.fromEntries(SLIDERS.map(([k, , , , , d]) => [k, d]));
@@ -688,6 +739,11 @@ const MISSIONS = [
   { text: 'Scatter 30 townsfolk', goal: 30, on: { scatter: () => true } },
   { text: 'Reach a ×5 combo', goal: 1, on: { combo: m => m >= 5 } },
   { text: 'Land in the market square and roar (L, then R)', goal: 1, on: { roar: () => mode === 'walk' && inMarket(dragon.position) } },
+  { text: 'Snatch 5 sheep from the fields', goal: 5, on: { snatch: () => true } },
+  { text: 'Set 10 forest trees alight', goal: 10, on: { burn: b => b.tree && (Math.abs(b.x - CX) > EDGE || Math.abs(b.z - CZ) > EDGE) } },
+  { text: 'Burn 10 things in the rain', goal: 10, on: { burn: () => raining() } },
+  { text: 'Roar 3 times while flying low', goal: 3, on: { roar: () => mode !== 'walk' && dragon.position.y < 20 } },
+  { text: 'Burn 50 things within 60 seconds', goal: 50, time: 60, on: { burn: () => true } },
   { text: 'Burn half the town', goal: 1, check: () => burntCount >= flammable.length / 2 },
 ];
 const mission = { i: 0, progress: 0, timeLeft: 0, gap: 0 };
@@ -725,7 +781,7 @@ function updateHud(dtS) {
     (m.goal > 1 ? ` (${Math.min(mission.progress, m.goal)}/${m.goal})` : '') +
     (m.time && mission.progress > 0 ? ` · ${Math.ceil(mission.timeLeft)}s` : '');
   hud.innerHTML = `🏆 Score ${score.toLocaleString()} · Best ${best.toLocaleString()}` +
-    `<div class="sub">🔥 ${burntCount} / ${flammable.length} burned` + (savedCount ? ` · 💧 ${savedCount} saved` : '') +
+    `<div class="sub">🔥 ${burntCount} / ${flammable.length} burned` + (savedCount ? ` · 💧 ${savedCount} saved` : '') + (rebuiltCount ? ` · 🔨 ${rebuiltCount} rebuilt` : '') +
     (opts.showers && !opts.rain ? (showerOn ? ` · 🌧 ${Math.ceil(T.showerLength - showerT)}s` : ` · ☀ rain in ${Math.ceil(T.showerEvery - showerT)}s`) : '') +
     (lossShown ? ` · <span class="loss">−${lossShown} 💧</span>` : '') +
     (combo > 1 && comboMult > 1 ? ` · <span class="combo">COMBO ×${comboMult}</span>` : '') +
@@ -750,13 +806,18 @@ function ignite(b) {
 }
 // a house the townsfolk can still save: alight but not yet black
 const savable = b => b.burnt && !b.tree && b.t < T.burnTime * 0.5;
-let savedCount = 0, lossShown = 0, lossTimer = 0;
-function saveHouse(b) {
+let savedCount = 0, rebuiltCount = 0, lossShown = 0, lossTimer = 0;
+// put a burning or burned house/tree back as it was (saved by the townsfolk, or rebuilt later)
+function restore(b) {
   const i = burning.indexOf(b); if (i >= 0) burning.splice(i, 1);
   b.burnt = false; b.water = 0; b.t = 0;
+  if (b.obj.material !== townMat) b.obj.material.dispose(); // the per-fire clone made in ignite()
   b.obj.material = townMat; // back to the shared material: original colours, windows light up again at night
   b.obj.scale.y = 1; b.obj.rotation.z = 0; b.top = b.top0;
-  burntCount--; savedCount++;
+  burntCount--;
+}
+function saveHouse(b) {
+  restore(b); savedCount++;
   // a save takes back the points that fire earned (best score keeps its peak); shown briefly in the HUD
   score = Math.max(0, score - (b.pts || 0)); lossShown += b.pts || 0; lossTimer = 1.5; hudTimer = 0;
   for (let k = 0; k < 16; k++) // a puff of steam as the fire goes out
@@ -800,7 +861,7 @@ function updateBurning(dt, f) {
       spawn('coal', rx(), 0.3 + Math.random() * 0.5, rz(), 0, 0, 0, 0.8, 0.004);
     if (b.t < (T.burnTime + 15) && Math.random() < 0.25 * f * thin * (raining() ? 1.6 : 1)) // rain: extra steam
       spawn('smoke', rx(), b.top, rz(), wind.x * 0.1, 0.1 + Math.random() * 0.05, wind.z * 0.1, 2, 0.005);
-    if (b.t >= (T.burnTime + 15)) { burning.splice(i, 1); ruins.push(b); }
+    if (b.t >= (T.burnTime + 15)) { burning.splice(i, 1); b.ruinT = 0; ruins.push(b); }
   }
   // burned-out ruins smoulder forever: thin wisps of smoke from random ruins, on a shared budget
   // (up to 2 a frame however many ruins there are, so it stays cheap and leaves particles for the fire)
@@ -808,6 +869,12 @@ function updateBurning(dt, f) {
     const b = ruins[Math.random() * ruins.length | 0];
     spawn('smoke', b.x + (Math.random() - 0.5) * b.hw * 1.4, b.top, b.z + (Math.random() - 0.5) * b.hd * 1.4,
       wind.x * 0.1, 0.07 + Math.random() * 0.04, wind.z * 0.1, 1.3, 0.006);
+  }
+  // the townsfolk rebuild old ruins (and trees regrow), but only out of the dragon's sight so nothing pops up in front of it
+  if (T.rebuildAfter > 0) for (let i = ruins.length - 1; i >= 0; i--) {
+    const b = ruins[i];
+    if ((b.ruinT += dt) < T.rebuildAfter || Math.hypot(b.x - dragon.position.x, b.z - dragon.position.z) < 80) continue;
+    ruins.splice(i, 1); restore(b); b.rebuilt = true; rebuiltCount++;
   }
   // give the firelights to the burning buildings nearest the dragon
   const lit = burning.filter(b => b.t < T.burnTime)
@@ -1240,7 +1307,7 @@ function loop() {
   if (state !== 'play') {
     readPad(); // so a gamepad can start / resume
     if (state === 'title') { // slow circling flyover of the town, with townsfolk going about their day
-      updateWeather(realF); updatePeople(realDt); updateHud(realDt);
+      updateWeather(realF); updatePeople(realDt); updateSheep(realDt); updateHud(realDt);
       camera.position.set(CX + Math.cos(t * 0.06) * 230, 95, CZ + Math.sin(t * 0.06) * 230);
       camera.lookAt(CX, 10, CZ);
       sun.target.position.set(CX, 0, CZ); sun.position.set(CX, 0, CZ).addScaledVector(lightDir, 200);
@@ -1401,6 +1468,7 @@ function loop() {
   updateArchers(dt);
   updateArrows(dt);
   updatePeople(dt);
+  updateSheep(dt);
   updateMissions(dt);
   updateShowers(dt);
   updateHud(realDt);
