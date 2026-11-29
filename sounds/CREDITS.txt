@@ -1,7 +1,13 @@
 Sound effects from Pixabay (https://pixabay.com), Pixabay Content License — free to use, no attribution required.
-All by DRAGON-STUDIO (https://pixabay.com/users/dragon-studio-38165424/).
 
-roar.mp3   "Epic Dragon Roar"        https://pixabay.com/sound-effects/film-special-effects-epic-dragon-roar-364481/
-growl.mp3  "Dragon Growl"            https://pixabay.com/sound-effects/horror-dragon-growl-364483/
-fire.mp3   "Dragon breathing fire"   https://pixabay.com/sound-effects/film-special-effects-dragon-breathing-fire-364475/
-flap.mp3   "Dragon Wings Flapping"   https://pixabay.com/sound-effects/film-special-effects-dragon-wings-flapping-478385/
+By DRAGON-STUDIO (https://pixabay.com/users/dragon-studio-38165424/):
+roar.mp3       "Epic Dragon Roar"        https://pixabay.com/sound-effects/film-special-effects-epic-dragon-roar-364481/
+growl.mp3      "Dragon Growl"            https://pixabay.com/sound-effects/horror-dragon-growl-364483/
+fire.mp3       "Dragon breathing fire"   https://pixabay.com/sound-effects/film-special-effects-dragon-breathing-fire-364475/
+flap.mp3       "Dragon Wings Flapping"   https://pixabay.com/sound-effects/film-special-effects-dragon-wings-flapping-478385/
+
+By cartoon_music:
+baa.mp3        "Cartoon sheep - baa"     https://pixabay.com/sound-effects/film-special-effects-cartoon-sheep-baa-517354/
+
+By soundreality:
+explosion.mp3  "Explosion FX" (#343683)  https://cdn.pixabay.com/download/audio/2025/05/18/audio_a3b384a2d2.mp3?filename=soundreality-explosion-fx-343683.mp3

@@ -617,6 +617,11 @@ const sheepMesh = new THREE.InstancedMesh(mergeGeometries([
   tinted(ball, '#f2efe6').scale(0.75, 0.6, 1).translate(0, 0.95, 0),
   tinted(box, '#2a2622').scale(0.4, 0.45, 0.5).translate(0, 1.15, 1),
   ...[[-0.35, 0.5], [0.35, 0.5], [-0.35, -0.5], [0.35, -0.5]].map(legGeo),
+  // a little backpack with sticks of dynamite poking out the top (which explains a lot)
+  tinted(box, '#7a4a26').scale(0.7, 0.4, 0.6).translate(0, 1.62, -0.1),
+  tinted(box, '#4a2e18').scale(1.4, 0.5, 0.1).translate(0, 1.25, 0.05),          // strap round the belly
+  ...[-0.17, 0, 0.17].map(x => tinted(cyl, '#c0302a').scale(0.08, 0.42, 0.08).translate(x, 1.9, -0.2)),
+  tinted(cyl, '#2a2622').scale(0.02, 0.18, 0.02).translate(0, 2.18, -0.2),        // fuse
 ]), townMat, SHEEP);
 sheepMesh.frustumCulled = false; scene.add(sheepMesh);
 const WHITE = new THREE.Color(1, 1, 1), sheepCol = new THREE.Color();
@@ -628,18 +633,25 @@ const sheep = Array.from({ length: SHEEP }, (_, i) => {
   return { home, x: home.x + (Math.random() - 0.5) * 20, z: home.z + (Math.random() - 0.5) * 20, heading: Math.random() * 6.3, panic: 0, gone: 0, step: 0, burn: 0 };
 });
 const sheepEuler = new THREE.Euler(0, 0, 0, 'YXZ');
-// a dropped sheep goes off like a woolly bomb: fluff everywhere, a bang, and anything it lands on catches
+// a dropped sheep goes off like a woolly bomb: fluff everywhere, a bang, and damage all round where it lands
 function sheepBoom(s) {
   for (let k = 0; k < 40; k++) { const v = arrowTmp.randomDirection(); spawn('steam', s.x, 1, s.z, v.x * 0.4, Math.abs(v.y) * 0.4 + 0.1, v.z * 0.4, 1.2, 0.012); }
   for (let k = 0; k < 30; k++) { const v = arrowTmp.randomDirection(); spawn('fire', s.x, 1, s.z, v.x * 0.6, Math.abs(v.y) * 0.5, v.z * 0.6, 1.4, 0.03); }
   const near = nearVol(arrowTmp.set(s.x, 1, s.z));
-  burst('lowpass', 160, 1, 0.9 * near, 0.005, 0.7); roarShake = Math.max(roarShake, 0.4 * near);
+  boom(0.6 * near, 1.35, 160, 0.7); // smaller, higher bang than a house roarShake = Math.max(roarShake, 0.4 * near);
   addScore(25); banner('💥 BAA-BOOM! +25', 1.5);
-  for (const o of flammable) if (!o.burnt && Math.abs(o.x - s.x) < o.hw + 4 && Math.abs(o.z - s.z) < o.hd + 4) ignite(o);
+  for (const o of flammable) { // like a small stick of dynamite: flattens what it hits, sets the rest alight
+    const d = Math.max(Math.abs(o.x - s.x) - o.hw, Math.abs(o.z - s.z) - o.hd, 0); // distance to the building's edge
+    if (d < 5) { if (!o.burnt) ignite(o); if (o.t < T.burnTime) o.t = T.burnTime; }
+    else if (d < 12 && !o.burnt) ignite(o);
+  }
 }
 // a bleat: buzzy tone with a fast wobble, sliding down (pitch > 1: a squeaky, panicked one)
 function baa(pitch, p) {
-  if (!sfx) return;
+  if (clips.baa) { // the recording if sounds/baa.mp3 is there (a copy each time, so several sheep can bleat at once)
+    playCopy(clips.baa, 0.7 * Math.max(0.1, nearVol(p)), pitch); return;
+  }
+  if (!sfx) return; // otherwise synthesized
   const t = ac.currentTime, v = 0.25 * Math.max(0.1, nearVol(p));
   const o = ac.createOscillator(), lfo = ac.createOscillator(), la = ac.createGain(), f = ac.createBiquadFilter(), g = ac.createGain();
   o.type = 'sawtooth'; o.frequency.setValueAtTime(420 * pitch, t); o.frequency.exponentialRampToValueAtTime(330 * pitch, t + 0.5);
@@ -683,7 +695,7 @@ function updateSheep(dtS) {
     if (!clawsFull && d < 3.5 && dp.y < 5) { // caught: carried off for a few seconds, then dropped
       addScore(50); banner('🐑 Sheep snatched! +50', 1.5); if (ac) growl(); missionEvent('snatch');
       say('BAAAA?!', s.x, 3, s.z, true);
-      s.carry = 3 + Math.random() * 2; s.bleat = 0.3; s.burn = 0; continue;
+      s.carry = 4.5 + Math.random() * 1.5; s.bleat = 0.3; s.burn = 0; continue;
     }
     if (s.burn > 0) { // ablaze: bolts about in a panic, blackening, trailing flames, then it's roasted
       if ((s.burn -= dtS) <= 0) {
@@ -1001,7 +1013,7 @@ function explode(b) {
     (Math.random() - 0.5) * 0.2, 0.15 + Math.random() * 0.1, (Math.random() - 0.5) * 0.2, 3, 0.004);
   const near = Math.max(0.15, 1 - Math.hypot(b.x - dragon.position.x, b.z - dragon.position.z) / 250);
   roarShake = Math.max(roarShake, 1.2 * near); // the ground shakes, less from far away
-  burst('lowpass', 90, 1, 1.4 * near, 0.005, 1.6);
+  boom(near, 0.9 + Math.random() * 0.2, 90, 1.6); // a bit of pitch variety along a chain
   for (const o of flammable) {
     const d = Math.hypot(o.x - b.x, o.z - b.z);
     if (d < T.blast) { if (!o.burnt) ignite(o); if (o.t < T.burnTime) o.t = T.burnTime; } // flattened, even if already alight
@@ -1127,13 +1139,25 @@ function soundIgnite(dist) { // low "whoomph", quieter further away
 // recorded sounds in sounds/ (from Pixabay); any missing file falls back to the synthesized version.
 // <audio> elements (not fetch) so they also work when index.html is opened straight from disk.
 const clips = {};
-for (const name of ['roar', 'growl', 'flap', 'fire']) {
+for (const name of ['roar', 'growl', 'flap', 'fire', 'baa', 'explosion']) {
   const a = new Audio(`sounds/${name}.mp3`); a.preload = 'auto';
   a.loop = name === 'flap' || name === 'fire';
   a.addEventListener('canplaythrough', () => clips[name] = a, { once: true });
 }
 const vol = () => T.volume / 100; // overall volume slider, applied to both synth sounds and recordings
 const playClip = (a, v) => { a.currentTime = 0; a.volume = muted ? 0 : v * vol(); a.play().catch(() => {}); };
+// play a fresh copy of a recording, so several can overlap (rate > 1: faster and higher)
+const playCopy = (a, v, rate = 1) => {
+  const c = a.cloneNode(); c.preservesPitch = false; c.playbackRate = rate;
+  c.volume = muted ? 0 : Math.min(1, v * vol()); c.play().catch(() => {});
+};
+// an explosion: the recording if it's loaded (at most one starts every 0.15 s, so a chain of blasts doesn't pile up), else a synth bang
+let lastBoom = 0;
+function boom(v, rate, freq, decay) {
+  if (!clips.explosion) { burst('lowpass', freq, 1, v, 0.005, decay); return; }
+  if (performance.now() - lastBoom < 150) return;
+  lastBoom = performance.now(); playCopy(clips.explosion, v, rate);
+}
 // fade a looping clip toward a target volume, pausing it once silent
 function loopClip(a, target, rate) {
   if (!a) return;
