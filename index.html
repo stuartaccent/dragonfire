@@ -528,6 +528,31 @@ const arrows = Array.from({ length: 70 }, () => {
   return { mesh, vel: new THREE.Vector3(), life: 0, stuck: false };
 });
 const GRAVITY = 30, arrowTmp = new THREE.Vector3();
+// the archers' arrows really do stick in the dragon (still harmless), piling up until a roar shakes them off
+const stuckArrows = [], Z_AXIS = new THREE.Vector3(0, 0, 1), dragonQ = new THREE.Quaternion();
+function stickArrow(p, v, big) {
+  if (stuckArrows.length >= 40) return;
+  const m = new THREE.Mesh(ARROW_GEO, townMat); m.scale.setScalar(big ? 2.4 : 1);
+  const n = dragon.worldToLocal(arrowTmp.copy(p)); n.set(n.x / 0.9, n.y / 0.8, n.z / 1.6).normalize(); // onto the body (an ellipsoid)
+  const dir = v.clone().applyQuaternion(dragonQ.copy(dragon.quaternion).invert()).normalize().sub(n).normalize(); // into the body
+  m.position.set(n.x * 0.9, n.y * 0.8, n.z * 1.6).addScaledVector(dir, big ? -2.2 : -0.85); // tip just under the scales
+  m.quaternion.setFromUnitVectors(Z_AXIS, dir);
+  dragon.add(m); stuckArrows.push(m);
+  if (stuckArrows.length === 15) banner('🦔 Pincushion dragon! Roar (R) to shake them off', 2.5);
+}
+function shakeOffArrows() {
+  if (stuckArrows.length >= 5) banner(`Shook off ${stuckArrows.length} arrows!`, 1.5);
+  for (const m of stuckArrows) {
+    const a = arrows.find(x => x.life <= 0);
+    if (a) { // fly off as a loose arrow (shed: can't stick straight back on)
+      m.getWorldPosition(a.mesh.position);
+      a.vel.set((Math.random() - 0.5) * 16, 4 + Math.random() * 6, (Math.random() - 0.5) * 16).addScaledVector(vel, 60);
+      a.life = 6; a.stuck = false; a.shed = true; a.big = m.scale.x > 1; a.mesh.scale.copy(m.scale); a.mesh.visible = true;
+    }
+    dragon.remove(m);
+  }
+  stuckArrows.length = 0;
+}
 
 // ---------- townspeople: walk the streets, flee from fire and from a low-flying dragon ----------
 const PEOPLE = 260;
@@ -552,6 +577,39 @@ for (let i = 0; i < PEOPLE; i++) {
 }
 const personMatrix = new THREE.Matrix4(), personQuat = new THREE.Quaternion(), personPos = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), ONE = new THREE.Vector3(1, 1, 1);
 
+// ---------- speech bubbles: a few pooled sprites, their text drawn on a canvas ----------
+const SCREAMS = ['AAAAH!', 'DRAGON!', 'Not again!', 'My house!', 'Run!!', 'MUM!', 'Who ordered a dragon?', 'I only just paid it off!',
+  'Save the cheese!', 'Somebody call the knights!', 'Every Tuesday...', 'Not the hat!'];
+const REBUILT = ['I JUST rebuilt that!', 'The paint was still wet!', 'Oh, come ON!', 'We only finished it today!', 'Not the new one!'];
+const SAVED = ['Ha! Not today!', 'Take THAT, lizard!', 'Bucket power!', 'Saved it!', 'Still got it.'];
+const bubbles = Array.from({ length: 6 }, () => {
+  const cv = document.createElement('canvas'); cv.width = 512; cv.height = 128;
+  const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
+  // grey-white so it stays under the bloom threshold
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, color: new THREE.Color(0.8, 0.8, 0.8), transparent: true, depthWrite: false, fog: false }));
+  s.visible = false; s.renderOrder = 10; s.scale.set(10, 2.5, 1); scene.add(s);
+  return { s, cv, tex, life: 0 };
+});
+let nextBubble = 0, bubbleCool = 0;
+function say(text, x, y, z, force = false) { // force: important lines skip the shared cooldown
+  if ((!force && bubbleCool > 0) || camera.position.distanceTo(arrowTmp.set(x, y, z)) > 110) return; // too far off to read
+  bubbleCool = 0.6;
+  const b = bubbles[nextBubble++ % bubbles.length], c = b.cv.getContext('2d');
+  c.clearRect(0, 0, 512, 128); c.font = 'bold 44px system-ui, sans-serif';
+  const w = Math.min(500, c.measureText(text).width + 44);
+  c.fillStyle = '#fff'; c.beginPath(); c.roundRect((512 - w) / 2, 8, w, 84, 26); c.fill();
+  c.beginPath(); c.moveTo(238, 90); c.lineTo(256, 124); c.lineTo(274, 90); c.fill(); // tail
+  c.fillStyle = '#222'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(text, 256, 52, 460);
+  b.tex.needsUpdate = true; b.s.position.set(x, y, z); b.s.visible = true; b.life = 2.2;
+}
+function updateBubbles(dtS) {
+  bubbleCool -= dtS;
+  for (const b of bubbles) if (b.life > 0) {
+    b.life -= dtS; b.s.position.y += dtS * 0.6; b.s.material.opacity = Math.min(1, b.life * 2);
+    if (b.life <= 0) b.s.visible = false;
+  }
+}
+
 // ---------- sheep: flocks grazing in the fields outside town; swoop low to snatch one ----------
 const SHEEP = 60, legGeo = x => tinted(box, '#2a2622').scale(0.18, 0.6, 0.18).translate(x[0], 0.3, x[1]);
 const sheepMesh = new THREE.InstancedMesh(mergeGeometries([
@@ -568,25 +626,63 @@ const sheep = Array.from({ length: SHEEP }, (_, i) => {
   const home = FLOCKS[i % FLOCKS.length];
   return { home, x: home.x + (Math.random() - 0.5) * 20, z: home.z + (Math.random() - 0.5) * 20, heading: Math.random() * 6.3, panic: 0, gone: 0, step: 0, burn: 0 };
 });
+const sheepEuler = new THREE.Euler(0, 0, 0, 'YXZ');
+// a dropped sheep goes off like a woolly bomb: fluff everywhere, a bang, and anything it lands on catches
+function sheepBoom(s) {
+  for (let k = 0; k < 40; k++) { const v = arrowTmp.randomDirection(); spawn('steam', s.x, 1, s.z, v.x * 0.4, Math.abs(v.y) * 0.4 + 0.1, v.z * 0.4, 1.2, 0.012); }
+  for (let k = 0; k < 30; k++) { const v = arrowTmp.randomDirection(); spawn('fire', s.x, 1, s.z, v.x * 0.6, Math.abs(v.y) * 0.5, v.z * 0.6, 1.4, 0.03); }
+  const near = nearVol(arrowTmp.set(s.x, 1, s.z));
+  burst('lowpass', 160, 1, 0.9 * near, 0.005, 0.7); roarShake = Math.max(roarShake, 0.4 * near);
+  addScore(25); banner('💥 BAA-BOOM! +25', 1.5);
+  for (const o of flammable) if (!o.burnt && Math.abs(o.x - s.x) < o.hw + 4 && Math.abs(o.z - s.z) < o.hd + 4) ignite(o);
+}
+// a bleat: buzzy tone with a fast wobble, sliding down (pitch > 1: a squeaky, panicked one)
+function baa(pitch, p) {
+  if (!sfx) return;
+  const t = ac.currentTime, v = 0.25 * Math.max(0.1, nearVol(p));
+  const o = ac.createOscillator(), lfo = ac.createOscillator(), la = ac.createGain(), f = ac.createBiquadFilter(), g = ac.createGain();
+  o.type = 'sawtooth'; o.frequency.setValueAtTime(420 * pitch, t); o.frequency.exponentialRampToValueAtTime(330 * pitch, t + 0.5);
+  lfo.frequency.value = 28; la.gain.value = 30 * pitch; lfo.connect(la).connect(o.frequency);
+  f.type = 'bandpass'; f.frequency.value = 1100 * pitch; f.Q.value = 1.2;
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + 0.04); g.gain.exponentialRampToValueAtTime(0.001, t + 0.55);
+  o.connect(f).connect(g).connect(sfx.master); o.start(t); lfo.start(t); o.stop(t + 0.6); lfo.stop(t + 0.6);
+}
 const ZERO = new THREE.Vector3(), SHEEP_BURN = 4; // s a sheep runs about ablaze before it's roasted
 const hideSheep = (i, secs) => {
-  const s = sheep[i]; s.gone = secs; s.burn = 0;
+  const s = sheep[i]; s.gone = secs; s.burn = 0; s.carry = 0; s.falling = false;
   personMatrix.compose(ZERO, personQuat.identity(), ZERO); sheepMesh.setMatrixAt(i, personMatrix);
   sheepMesh.setColorAt(i, WHITE); sheepMesh.instanceColor.needsUpdate = true; // fresh fleece when it comes back
 };
 // shortcut: sheep ignore trees/solids (open fields only); add collide() if flocks move into the forest
 function updateSheep(dtS) {
-  const dp = dragon.position;
+  const dp = dragon.position, clawsFull = sheep.some(o => o.carry > 0), now = performance.now() / 1000;
   for (let i = 0; i < SHEEP; i++) {
     const s = sheep[i];
-    if (s.gone > 0) { // snatched (hidden): back in the flock after a while
+    if (s.gone > 0) { // blown up (hidden): back in the flock after a while
       if ((s.gone -= dtS) > 0) continue;
       s.x = s.home.x + (Math.random() - 0.5) * 20; s.z = s.home.z + (Math.random() - 0.5) * 20;
     }
+    if (s.carry > 0) { // dangling upside down from the claws, bleating, until the dragon lets go
+      dragon.localToWorld(personPos.set(0, -1.2, -0.5));
+      if ((s.bleat -= dtS) <= 0) { s.bleat = 0.6 + Math.random() * 0.6; baa(1, personPos); }
+      if ((s.carry -= dtS) <= 0) { // dropped, flung on with the dragon's speed
+        s.falling = true; s.x = personPos.x; s.y = personPos.y; s.z = personPos.z; s.spin = 0;
+        s.vx = vel.x * 60; s.vy = vel.y * 60; s.vz = vel.z * 60;
+      }
+      personQuat.setFromEuler(sheepEuler.set(Math.PI + Math.sin(now * 5) * 0.25, yaw, Math.sin(now * 7) * 0.35));
+      personMatrix.compose(personPos, personQuat, ONE); sheepMesh.setMatrixAt(i, personMatrix); continue;
+    }
+    if (s.falling) { // tumbling down... and BAA-BOOM on landing
+      s.vy -= GRAVITY * dtS; s.x += s.vx * dtS; s.y += s.vy * dtS; s.z += s.vz * dtS; s.spin += dtS * 9;
+      if (s.y <= 0) { sheepBoom(s); hideSheep(i, 60); continue; }
+      personPos.set(s.x, s.y, s.z); personQuat.setFromEuler(sheepEuler.set(s.spin, s.heading, s.spin * 0.6));
+      personMatrix.compose(personPos, personQuat, ONE); sheepMesh.setMatrixAt(i, personMatrix); continue;
+    }
     const d = Math.hypot(dp.x - s.x, dp.z - s.z);
-    if (d < 3.5 && dp.y < 5) { // caught: shrink to nothing until it respawns
+    if (!clawsFull && d < 3.5 && dp.y < 5) { // caught: carried off for a few seconds, then dropped
       addScore(50); banner('🐑 Sheep snatched! +50', 1.5); if (ac) growl(); missionEvent('snatch');
-      hideSheep(i, 60); continue;
+      say('BAAAA?!', s.x, 3, s.z, true);
+      s.carry = 3 + Math.random() * 2; s.bleat = 0.3; s.burn = 0; continue;
     }
     if (s.burn > 0) { // ablaze: bolts about in a panic, blackening, trailing flames, then it's roasted
       if ((s.burn -= dtS) <= 0) {
@@ -594,6 +690,7 @@ function updateSheep(dtS) {
         hideSheep(i, 60); continue;
       }
       s.panic = 1; s.heading += (Math.random() - 0.5) * 8 * dtS;
+      if ((s.bleat -= dtS) <= 0) { s.bleat = 0.45 + Math.random() * 0.3; baa(1.8, arrowTmp.set(s.x, 1, s.z)); } // squeaky panic
       if (Math.random() < 0.8 * dtS * 60) spawn('fire', s.x + (Math.random() - 0.5) * 0.8, 0.8 + Math.random() * 0.6, s.z + (Math.random() - 0.5) * 0.8, 0, 0.1, 0, 1, 0.04);
       sheepMesh.setColorAt(i, sheepCol.copy(WHITE).lerp(charcoal, 1 - s.burn / SHEEP_BURN)); sheepMesh.instanceColor.needsUpdate = true;
     } else {
@@ -604,7 +701,7 @@ function updateSheep(dtS) {
         if (q.y > 15 || Math.abs(q.x - s.x) > 14 || Math.abs(q.z - s.z) > 14) continue;
         fx ??= q.x; fz ??= q.z;
         if (q.y < 2.5 && Math.abs(q.x - s.x) < 1.5 && Math.abs(q.z - s.z) < 1.5) {
-          s.burn = SHEEP_BURN; addScore(20); soundIgnite(d); break;
+          s.burn = SHEEP_BURN; s.bleat = 0; addScore(20); soundIgnite(d); break;
         }
       }
       if (fx !== null) { s.panic = 3; s.heading = Math.atan2(s.x - fx, s.z - fz); }
@@ -886,6 +983,7 @@ function ignite(b) {
   b.pts = (b.tree ? 5 : 10) * comboMult; addScore(b.pts); // remembered so a save can take it back
   missionEvent('burn', b); missionEvent('combo', comboMult);
   soundIgnite(Math.hypot(b.x - dragon.position.x, b.z - dragon.position.z));
+  if (b.rebuilt && !b.tree) say(pick(REBUILT), b.x, b.top0 + 2.5, b.z, true);
   if (b.tntRoll < T.dynamite / 100) explode(b);
 }
 // a dynamite house: a fireball and flying sparks; it and everything right next to it are flattened on the spot,
@@ -1207,8 +1305,8 @@ renderer.domElement.style.cursor = 'crosshair';
 addEventListener('pointermove', e => {
   mouseNdc.set(e.clientX / innerWidth * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
   if (orbiting) {
-    orbitYaw = Math.max(-Math.PI, Math.min(Math.PI, orbitYaw - e.movementX * 0.006));
-    orbitPitch = Math.max(-0.3, Math.min(1.2, orbitPitch + e.movementY * 0.004));
+    orbitYaw = Math.max(-Math.PI, Math.min(Math.PI, orbitYaw - e.movementX * 0.003));
+    orbitPitch = Math.max(-0.3, Math.min(1.2, orbitPitch + e.movementY * 0.002));
   }
 });
 addEventListener('pointerdown', e => {
@@ -1257,7 +1355,7 @@ function shoot(from, spd, err, big) {
   const tFlight = target.distanceTo(from) / spd;
   a.mesh.position.copy(from);
   a.vel.copy(target).sub(from).divideScalar(tFlight); a.vel.y += 0.5 * GRAVITY * tFlight; // lob up to cancel the drop
-  a.life = 6; a.stuck = false; a.big = big; a.mesh.scale.setScalar(big ? 2.4 : 1); a.mesh.visible = true;
+  a.life = 6; a.stuck = false; a.shed = false; a.big = big; a.mesh.scale.setScalar(big ? 2.4 : 1); a.mesh.visible = true;
 }
 function updateArrows(dtS) {
   for (const a of arrows) {
@@ -1267,9 +1365,8 @@ function updateArrows(dtS) {
     a.vel.y -= GRAVITY * dtS;
     const p = a.mesh.position; p.addScaledVector(a.vel, dtS);
     a.mesh.lookAt(arrowTmp.copy(p).add(a.vel));
-    if (p.distanceTo(dragon.position) < (a.big ? 3 : 2.4)) { // glances off the scales: harmless
-      for (let k = 0; k < 6; k++) spawn('spark', p.x, p.y, p.z, (Math.random() - 0.5) * 0.6, Math.random() * 0.5, (Math.random() - 0.5) * 0.6, 0.3, 0.05);
-      soundGlance(); a.life = 0; a.mesh.visible = false; continue;
+    if (!a.shed && p.distanceTo(dragon.position) < (a.big ? 3 : 2.4)) { // thunk: sticks in the scales, harmless
+      soundGlance(); stickArrow(p, a.vel, a.big); a.life = 0; a.mesh.visible = false; continue;
     }
     if (p.y <= 0.15) { p.y = 0.15; a.stuck = true; a.life = Math.min(a.life, 5); } // stuck in the ground for a bit
   }
@@ -1312,6 +1409,7 @@ function roarScare() {
     a.duck = 4 + Math.random() * 3; missionEvent('duck');
   }
   roarShake = 0.9;
+  shakeOffArrows();
 }
 // the street a house fronts onto, as a place to stand: { axis, line, along } in the townsfolk's street coordinates
 function frontOf(b) {
@@ -1352,7 +1450,10 @@ function updatePeople(dtS) {
     if (!found && !p.target && (i + frameNo) % 6 === 0) // checked in turns: there can be hundreds of fires
       for (const b of burning) if (b.t < T.burnTime && Math.abs(b.x - px) < 18 && Math.abs(b.z - pz) < 18) { tx = b.x; tz = b.z; found = true; break; }
     if (found) {
-      if (p.panic <= 0) missionEvent('scatter'); // counts each time a calm person starts running
+      if (p.panic <= 0) { // counts each time a calm person starts running; now and then one yells about it
+        missionEvent('scatter');
+        if (Math.random() < 0.08) say(pick(SCREAMS), px, 3.4, pz);
+      }
       p.panic = 3 + Math.random() * 2; p.target = null; p.fighting = false;
       p.dir = p.along >= (p.axis === 'x' ? tx - CX : tz - CZ) ? 1 : -1; // run away along the street
     }
@@ -1374,7 +1475,7 @@ function updatePeople(dtS) {
           const F = 36, hx = b.x + (Math.random() - 0.5) * b.hw * 1.6, hz = b.z + (Math.random() - 0.5) * b.hd * 1.6, hy = b.top * 0.6;
           spawn('water', px, 1.7, pz, (hx - px) / F, (hy - 1.7) / F + 0.005 * F, (hz - pz) / F, 0.75, 0.025);
         }
-        if (b.water >= T.waterNeeded) saveHouse(b);
+        if (b.water >= T.waterNeeded) { saveHouse(b); say(pick(SAVED), px, 3.4, pz, true); }
       }
     } else {
       p.fighting = false;
@@ -1413,7 +1514,7 @@ function loop() {
   if (state !== 'play') {
     readPad(); // so a gamepad can start / resume
     if (state === 'title') { // slow circling flyover of the town, with townsfolk going about their day
-      updateWeather(realF); updatePeople(realDt); updateSheep(realDt); updateHud(realDt);
+      updateWeather(realF); updatePeople(realDt); updateSheep(realDt); updateBubbles(realDt); updateHud(realDt);
       camera.position.set(CX + Math.cos(t * 0.06) * 230, 95, CZ + Math.sin(t * 0.06) * 230);
       camera.lookAt(CX, 10, CZ);
       sun.target.position.set(CX, 0, CZ); sun.position.set(CX, 0, CZ).addScaledVector(lightDir, 200);
@@ -1523,6 +1624,7 @@ function loop() {
     }
   }
   updateWeather(f);
+  updateBubbles(dt);
   updateBurning(dt, f);
   updateLakes(dt, f);
   breathPts.length = 0;
