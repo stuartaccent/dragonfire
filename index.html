@@ -1,0 +1,1440 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Dragon 3D</title>
+<style>
+  html,body{margin:0;height:100%;overflow:hidden;background:#8ec5ea}
+  #help,#hud{position:fixed;left:12px;font:14px system-ui,sans-serif;color:#fff;text-shadow:0 1px 3px #000a}
+  #help{bottom:12px}
+  #hud{top:12px;font-size:18px;font-weight:600}
+  #tune{position:fixed;top:12px;right:12px;width:250px;max-height:calc(100vh - 24px);overflow:auto;box-sizing:border-box;
+    padding:10px 12px;background:#140c08cc;color:#f3e6d8;font:13px system-ui,sans-serif;border-radius:8px;backdrop-filter:blur(4px)}
+  #tune summary{cursor:pointer;font-weight:600;font-size:14px}
+  #tune label{display:block;margin-top:9px}
+  #tune .row{display:flex;justify-content:space-between}
+  #tune output{font-variant-numeric:tabular-nums;color:#ffb36b}
+  #tune input{width:100%;accent-color:#ff7a1a}
+  #tune button{margin-top:10px;width:100%;padding:5px;background:#3a2418;color:inherit;border:1px solid #6b4430;border-radius:5px;cursor:pointer}
+  #tune .sect{margin-top:12px;padding-top:8px;border-top:1px solid #6b443066;font-weight:600;color:#ffcf9e}
+  #tune .chk{display:flex;gap:8px;align-items:center;margin-top:7px;cursor:pointer}
+  #tune .chk input{width:auto;margin:0}
+  #hud .sub{font-size:14px;font-weight:500;margin-top:3px}
+  #hud .combo{color:#ffb347;font-weight:800}
+  #hud .loss{color:#8fd0ff;font-weight:800}
+  #hud .mission{font-size:14px;font-weight:500;margin-top:6px;max-width:min(70vw,420px)}
+  #banner{position:fixed;top:18%;left:50%;transform:translateX(-50%);font:800 clamp(22px,4vw,40px) system-ui,sans-serif;color:#ffe2b0;
+    text-shadow:0 2px 12px #000c,0 0 24px #ff7a1a88;opacity:0;transition:opacity .4s;pointer-events:none;text-align:center;white-space:nowrap}
+  #banner.show{opacity:1}
+  #controls{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);background:#140c08e6;color:#f3e6d8;font:14px/1.5 system-ui,sans-serif;
+    padding:16px 22px;border-radius:10px;display:none;max-width:calc(100vw - 32px);box-sizing:border-box}
+  #controls.show{display:block}
+  #controls h3{margin:0 0 6px;color:#ffcf9e}
+  #controls table{border-collapse:collapse}
+  #controls td{padding:2px 14px 2px 0;vertical-align:top}
+  #controls td:first-child{color:#ffb36b;white-space:nowrap}
+  #menu{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:radial-gradient(ellipse at center,#0000 30%,#000a);z-index:5}
+  #menu.hide{display:none}
+  #menu .card{background:#140c08e0;color:#f3e6d8;font:15px/1.55 system-ui,sans-serif;padding:26px 30px;border-radius:14px;
+    max-width:min(440px,calc(100vw - 32px));box-sizing:border-box;text-align:center;box-shadow:0 10px 40px #0008;backdrop-filter:blur(6px)}
+  #menu h1{margin:0 0 6px;font-size:clamp(30px,6vw,46px);color:#ffcf9e;text-shadow:0 0 24px #ff7a1a66}
+  #menu p{margin:8px 0}
+  #menu .keys{font-size:13px;color:#d8c4b0;margin-top:14px}
+  #menu .best{color:#ffb36b;font-weight:600}
+  #menu button{display:block;width:100%;margin-top:10px;padding:11px;font:600 16px system-ui,sans-serif;color:#fff;
+    background:#a8341a;border:0;border-radius:8px;cursor:pointer}
+  #menu button.alt{background:#3a2418;border:1px solid #6b4430;font-weight:500}
+  #menu button:hover{filter:brightness(1.15)}
+  body.title #hud, body.title #help{display:none}
+</style>
+<div id="hud"></div>
+<div id="banner"></div>
+<details id="tune"><summary>⚙ Settings (T)</summary>
+  <div class="sect">World</div>
+  <label class="chk"><input type="checkbox" id="optNight"> 🌙 Night (N)</label>
+  <label class="chk"><input type="checkbox" id="optRain"> 🌧 Rain (K)</label>
+  <label class="chk"><input type="checkbox" id="optShowers"> 🌦 Rain showers on a timer</label>
+  <label class="chk"><input type="checkbox" id="optSlowmo"> 🎬 Slow-mo on full-heat blast</label>
+  <div id="sliders"></div><button id="tuneReset" type="button">Reset sliders to defaults</button>
+  <button id="bestReset" type="button">Reset best score</button></details>
+<div id="controls"><h3>Controls</h3><table>
+  <tr><td>← → / A D</td><td>Turn</td></tr>
+  <tr><td>↑ ↓ / W S</td><td>Dive / climb (flying) · forward / back (walking)</td></tr>
+  <tr><td>Shift</td><td>Boost (flying) · run (walking)</td></tr>
+  <tr><td>Space</td><td>Breathe fire ahead — hold longer for a bigger blast</td></tr>
+  <tr><td>Left mouse</td><td>Breathe fire where you point</td></tr>
+  <tr><td>Right mouse drag</td><td>Look around (camera swings back on release)</td></tr>
+  <tr><td>L</td><td>Land / take off</td></tr>
+  <tr><td>R · G</td><td>Roar · growl</td></tr>
+  <tr><td>N · K</td><td>Night · rain</td></tr>
+  <tr><td>P · Esc</td><td>Pause</td></tr>
+  <tr><td>M · T · H</td><td>Mute · settings · this help</td></tr>
+  <tr><td>Gamepad</td><td>Left stick fly/walk · RT fire (right stick aims while firing, otherwise looks around) · LB/RB boost · A roar · B growl · Y land · X rain · View night · Menu pause</td></tr>
+</table></div>
+<div id="menu">
+  <div class="card" id="titleCard">
+    <h1>🐉 Dragonfire</h1>
+    <p>Soar over the town, breathe fire, and work through the missions. Archers will shoot (harmlessly), and the townsfolk will try to save their homes.</p>
+    <p class="best" id="titleBest"></p>
+    <button id="playBtn" type="button">▶ Play</button>
+    <div class="keys">Arrows/WASD fly · Space or mouse: fire · L land · P pause · H all controls</div>
+  </div>
+  <div class="card" id="pauseCard" hidden>
+    <h1>Paused</h1>
+    <button id="resumeBtn" type="button">▶ Resume</button>
+    <button id="controlsBtn" class="alt" type="button">Controls</button>
+    <button id="restartBtn" class="alt" type="button">↻ Restart (new town)</button>
+    <div class="keys">P or Esc to resume</div>
+  </div>
+</div>
+<div id="help">Loading 3D library (needs internet)…</div>
+<script type="importmap">{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }</script>
+<script type="module">
+import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+
+document.getElementById('help').textContent = 'Arrows/WASD fly · Space or mouse: fire · L land · P pause · N night · K rain · T settings · H all controls';
+
+// ---------- renderer, camera, lights ----------
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+document.body.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 1000);
+
+// skies: vertical gradients used as an all-round backdrop (0 = straight up, 0.5 = horizon)
+function makeSky(stops) {
+  const cv = document.createElement('canvas'); cv.width = 4; cv.height = 256;
+  const x = cv.getContext('2d'), g = x.createLinearGradient(0, 0, 0, 256);
+  for (const [at, col] of stops) g.addColorStop(at, col);
+  x.fillStyle = g; x.fillRect(0, 0, 4, 256);
+  const tex = new THREE.CanvasTexture(cv);
+  tex.mapping = THREE.EquirectangularReflectionMapping; tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+const SKIES = {
+  day:       makeSky([[0, '#24406e'], [0.3, '#6f7fa6'], [0.47, '#f0a870'], [0.5, '#f7c08a'], [1, '#7a5a48']]),
+  night:     makeSky([[0, '#03050c'], [0.35, '#0b1228'], [0.48, '#1d2745'], [0.5, '#232a40'], [1, '#07080c']]),
+  rainDay:   makeSky([[0, '#4d5560'], [0.47, '#8b9096'], [0.5, '#9a9ea2'], [1, '#4a4a48']]),
+  rainNight: makeSky([[0, '#05070b'], [0.47, '#121722'], [0.5, '#161a24'], [1, '#060708']]),
+};
+scene.background = SKIES.day;
+scene.fog = new THREE.Fog('#efb488', 140, 650);
+
+// bloom makes fire, embers, eyes and the sun glow
+const composer = new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene, camera));
+const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.8, 0.5, 0.9);
+composer.addPass(bloom);
+composer.addPass(new OutputPass());
+
+const resize = () => {
+  renderer.setSize(innerWidth, innerHeight); composer.setSize(innerWidth, innerHeight);
+  camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+};
+addEventListener('resize', resize); resize();
+
+const hemi = new THREE.HemisphereLight('#ffe2c4', '#5a4636', 1.6); scene.add(hemi);
+// low warm sun (or the moon at night); its shadow box follows the dragon (see loop)
+const SUN_DIR = new THREE.Vector3(-0.55, 0.38, 0.75).normalize(), MOON_DIR = new THREE.Vector3(0.45, 0.55, -0.7).normalize();
+let lightDir = SUN_DIR;
+const sun = new THREE.DirectionalLight('#ffc98a', 3);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -70, right: 70, top: 70, bottom: -70, near: 1, far: 400 });
+sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.2;
+scene.add(sun, sun.target);
+
+const mat = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, flatShading: true, roughness: 0.75, ...extra });
+const M = {
+  body: mat('#9a2416'), dark: mat('#5a120b'), belly: mat('#d9a441'),
+  wing: mat('#5e150d', { side: THREE.DoubleSide }), bone: mat('#2e0905'), horn: mat('#e6dcc4'),
+  eye: mat('#ff9a1f', { emissive: '#ff7a00', emissiveIntensity: 1.5 }),
+};
+const ball = new THREE.SphereGeometry(1, 12, 10), cone = new THREE.ConeGeometry(1, 1, 6);
+function add(parent, geo, m, pos, scale = [1, 1, 1], rot = [0, 0, 0]) {
+  const o = new THREE.Mesh(geo, m);
+  o.position.set(...pos); o.scale.set(...scale); o.rotation.set(...rot);
+  parent.add(o); return o;
+}
+
+// ---------- world ----------
+// collision: buildings/trees as boxes (centre, half-sizes, top height), mountains as cones
+const solids = [], peaks = [];
+// obj: the group to burn (houses/trees); stone has none, so it can't catch fire
+const solid = (x, z, hw, hd, top, obj) => solids.push({ x, z, hw, hd, top, obj, burnt: false });
+add(scene, new THREE.PlaneGeometry(4000, 4000), mat('#6d8f4e'), [0, 0, 0], [1, 1, 1], [-Math.PI / 2, 0, 0]);
+const rock = mat('#7c8a96'), snow = mat('#f4f6f8');
+for (let i = 0; i < 60; i++) { // mountains now only on the horizon
+  const a = Math.random() * Math.PI * 2, r = 420 + Math.random() * 300;
+  const h = 40 + Math.random() * 60, w = h * (0.6 + Math.random() * 0.4);
+  const x = Math.cos(a) * r, z = Math.sin(a) * r;
+  add(scene, cone, rock, [x, h / 2, z], [w, h, w]);
+  add(scene, cone, snow, [x, h * 0.85, z], [w * 0.31, h * 0.3, w * 0.31]);
+  peaks.push({ x, z, w, h });
+}
+// castle, centred ahead of the dragon's start
+const box = new THREE.BoxGeometry(1, 1, 1), cyl = new THREE.CylinderGeometry(1, 1, 1, 10);
+const stone = mat('#9a958c'), slate = mat('#3d4a5c'), gateMat = mat('#2b2118');
+const CX = 0, CZ = 140, HALF = 30;
+function tower(x, z, r, h) {
+  add(scene, cyl, stone, [x, h / 2, z], [r, h, r]);
+  add(scene, new THREE.ConeGeometry(1, 1, 10), slate, [x, h + r, z], [r * 1.25, r * 2, r * 1.25]);
+  solid(x, z, r, r, h + r * 2);
+}
+for (const [x, z, w, d] of [[0, -HALF, HALF * 2, 3], [0, HALF, HALF * 2, 3], [-HALF, 0, 3, HALF * 2], [HALF, 0, 3, HALF * 2]]) {
+  add(scene, box, stone, [CX + x, 7, CZ + z], [w, 14, d]);
+  solid(CX + x, CZ + z, w / 2, d / 2, 16);
+  // battlements along the top of each wall
+  const len = Math.max(w, d);
+  for (let s = -len / 2 + 1; s < len / 2; s += 3)
+    add(scene, box, stone, [CX + x + (w > d ? s : 0), 15, CZ + z + (w > d ? 0 : s)], [1.5, 2, 1.5]);
+}
+for (const sx of [-1, 1]) for (const sz of [-1, 1]) tower(CX + sx * HALF, CZ + sz * HALF, 5, 22);
+tower(CX - 7, CZ - HALF, 4, 20); tower(CX + 7, CZ - HALF, 4, 20);          // gatehouse
+add(scene, box, gateMat, [CX, 4, CZ - HALF - 1.6], [6, 8, 0.5]);
+add(scene, box, stone, [CX, 14, CZ + 5], [22, 28, 18]);                    // keep
+solid(CX, CZ + 5, 11, 9, 28);
+for (const sx of [-1, 1]) for (const sz of [-1, 1]) tower(CX + sx * 11, CZ + 5 + sz * 9, 2.5, 34);
+tower(CX, CZ + 5, 4, 40);
+
+// ---------- town: a street grid around the castle ----------
+// Each house/tree is ONE mesh: its parts are merged and coloured per-vertex, so ~700 houses stay fast.
+// (Charring still works: burning tints the material, which multiplies the vertex colours.)
+const townMat = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.8 });
+// lit windows: parts marked with glow=1 shine warm orange, scaled by nightGlow (0 by day)
+const nightGlow = { value: 0 };
+townMat.onBeforeCompile = sh => {
+  sh.uniforms.nightGlow = nightGlow;
+  sh.vertexShader = 'attribute float glow;\nvarying float vGlow;\n' +
+    sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvGlow = glow;');
+  sh.fragmentShader = 'uniform float nightGlow;\nvarying float vGlow;\n' +
+    sh.fragmentShader.replace('#include <emissivemap_fragment>',
+      '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(1.0, 0.6, 0.25) * vGlow * nightGlow;');
+};
+function tinted(geo, color, glow = 0) { // copy of a geometry painted one flat colour (glow: lit at night)
+  const g = geo.clone(), c = new THREE.Color(color), n = g.attributes.position.count, a = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) a.set([c.r, c.g, c.b], i * 3);
+  g.setAttribute('color', new THREE.BufferAttribute(a, 3));
+  g.setAttribute('glow', new THREE.BufferAttribute(new Float32Array(n).fill(glow), 1));
+  return g;
+}
+const pick = a => a[Math.floor(Math.random() * a.length)];
+const roofGeo = new THREE.CylinderGeometry(1, 1, 1, 3).rotateX(-Math.PI / 2); // triangle, apex up, ridge along Z
+const WALLS = ['#e8dcc0', '#d9c39a', '#cbb59a', '#f0e6d2', '#c9b08f', '#e3d3b4'];
+const ROOFS = ['#8e3b2a', '#6b4a32', '#4b5560', '#a0522d', '#7a3324'];
+
+// front of a house is local +Z (door and windows)
+function addHouse(x, z, w, d, rotY) {
+  const h = 3.5 + Math.random() * 3.5, rh = 2 + Math.random() * 2, sy = rh / 1.5;
+  const front = (sx, y, gw, gh, col, glow = 0) => tinted(box, col, glow).scale(gw, gh, 0.15).translate(sx, y, d / 2);
+  const lit = Math.random() < 0.65 ? 1 : 0; // most homes have a light on at night
+  const m = new THREE.Mesh(mergeGeometries([
+    tinted(box, pick(WALLS)).scale(w, h, d).translate(0, h / 2, 0),
+    tinted(roofGeo, pick(ROOFS)).scale(w / 1.6, sy, d * 1.08).translate(0, h + 0.5 * sy, 0),
+    front(0, 1, 1.1, 2, '#3b2a1e'),                                  // door
+    front(w * 0.28, h * 0.62, 1, 0.9, '#2a3442', lit), front(-w * 0.28, h * 0.62, 1, 0.9, '#2a3442', lit), // windows
+  ]), townMat);
+  m.position.set(x, 0, z); m.rotation.y = rotY; scene.add(m);
+  const sideways = Math.abs(Math.sin(rotY)) > 0.5; // turned 90°: footprint swaps
+  solid(x, z, (sideways ? d : w) / 2, (sideways ? w : d) / 2, h + rh, m);
+}
+const TRUNK = tinted(cyl, '#5a3d26'), PINE = [tinted(cone, '#3f6b35'), tinted(cone, '#35602f')], CROWN = [tinted(ball, '#55803f'), tinted(ball, '#6a8a3c')];
+function addTree(x, z, s, round = Math.random() < 0.5) {
+  const crown = round
+    ? pick(CROWN).clone().scale(2.2 * s, 2 * s, 2.2 * s).translate(0, 4.5 * s, 0)
+    : pick(PINE).clone().scale(2.5 * s, 7 * s, 2.5 * s).translate(0, 6 * s, 0);
+  const m = new THREE.Mesh(mergeGeometries([TRUNK.clone().scale(0.4 * s, 3 * s, 0.4 * s).translate(0, 1.5 * s, 0), crown]), townMat);
+  m.position.set(x, 0, z); scene.add(m);
+  solid(x, z, 1.5 * s, 1.5 * s, (round ? 6.5 : 9.5) * s, m);
+  solids.at(-1).tree = true;
+  return solids.at(-1);
+}
+const marketTrees = []; // for the "torch the market" mission
+
+// streets: grid lines (offsets from the castle centre); 0 = main roads, ±50 = ring road round the walls
+const GRID = [-182, -138, -94, -50, 0, 50, 94, 138, 182], EDGE = 182, COUNTRY = 350;
+const halfWidth = v => v === 0 ? 4.5 : Math.abs(v) === 50 ? 4 : 3;
+const roadParts = [];
+const road = (x0, z0, x1, z1, color, y) => roadParts.push(tinted(box, color)
+  .scale(Math.abs(x1 - x0), 0.1, Math.abs(z1 - z0)).translate((x0 + x1) / 2, y, (z0 + z1) / 2));
+for (const v of GRID) {
+  if (v === 0) continue;
+  const hw = halfWidth(v), col = Math.abs(v) === 50 ? '#8f8577' : '#9c8466';
+  road(CX + v - hw, CZ - EDGE - 3, CX + v + hw, CZ + EDGE + 3, col, 0.05); // north–south street
+  road(CX - EDGE - 3, CZ + v - hw, CX + EDGE + 3, CZ + v + hw, col, 0.06); // east–west street
+}
+// main roads: from the ring road out through town and on to the horizon (south one leads to the gate)
+for (const s of [-1, 1]) {
+  road(CX - 4.5, CZ + s * 50, CX + 4.5, CZ + s * (EDGE + COUNTRY), '#8f8577', 0.08);
+  road(CX + s * 50, CZ - 4.5, CX + s * (EDGE + COUNTRY), CZ + 4.5, '#8f8577', 0.08);
+}
+road(CX - 4.5, CZ - 50, CX + 4.5, CZ - HALF - 2, '#8f8577', 0.08); // last stretch up to the gate
+
+// blocks between the streets
+const SET = 0.8, MAXD = 9;
+for (let i = 0; i < GRID.length - 1; i++) for (let j = 0; j < GRID.length - 1; j++) {
+  const a = GRID[i], b = GRID[i + 1], c = GRID[j], e = GRID[j + 1];
+  const inner = v => Math.abs(v) <= 50;
+  if (inner(a) && inner(b) && inner(c) && inner(e)) continue; // the castle sits here
+  const x0 = CX + a + halfWidth(a), x1 = CX + b - halfWidth(b), z0 = CZ + c + halfWidth(c), z1 = CZ + e - halfWidth(e);
+  const mx = (x0 + x1) / 2, mz = (z0 + z1) / 2, dist = Math.hypot(mx - CX, mz - CZ);
+  // market square: the two blocks in front of the castle gate
+  if (Math.max(Math.abs(a), Math.abs(b)) <= 50 && c === -94) {
+    road(x0, z0, x1, z1, '#a39a8a', 0.03);
+    for (const [tx, tz] of [[x0 + 4, z0 + 4], [x1 - 4, z0 + 4], [x0 + 4, z1 - 4], [x1 - 4, z1 - 4]]) marketTrees.push(addTree(tx, tz, 0.8, true));
+    continue;
+  }
+  if (Math.random() < 0.08) { // park
+    for (let k = 0; k < 8; k++) addTree(x0 + 3 + Math.random() * (x1 - x0 - 6), z0 + 3 + Math.random() * (z1 - z0 - 6), 0.7 + Math.random() * 0.5);
+    continue;
+  }
+  const density = dist < 130 ? 1 : 0.55; // outskirts are patchier
+  // a row of houses along one side of the block: 'along' axis runs from..to, set back from the
+  // street at 'kerb' going inward by 'dir' (+1/-1), rotated so the front faces that street
+  const row = (along, from, to, kerb, dir, rotY) => {
+    for (let cur = from; ; ) {
+      const w = 5 + Math.random() * 3, d = 6 + Math.random() * 3;
+      if (cur + w > to) break;
+      const off = kerb + dir * (SET + d / 2);
+      if (Math.random() < density)
+        along === 'x' ? addHouse(cur + w / 2, off, w, d, rotY) : addHouse(off, cur + w / 2, w, d, rotY);
+      cur += w + 0.3 + Math.random() * 1.2;
+    }
+  };
+  row('x', x0, x1, z0, +1, Math.PI);                                   // south side faces south
+  row('x', x0, x1, z1, -1, 0);                                         // north side faces north
+  row('z', z0 + MAXD + SET, z1 - MAXD - SET, x0, +1, -Math.PI / 2);    // west side faces west
+  row('z', z0 + MAXD + SET, z1 - MAXD - SET, x1, -1, Math.PI / 2);     // east side faces east
+  // garden trees in the courtyard
+  const ix0 = x0 + MAXD + SET + 2, ix1 = x1 - MAXD - SET - 2, iz0 = z0 + MAXD + SET + 2, iz1 = z1 - MAXD - SET - 2;
+  if (ix1 > ix0 && iz1 > iz0) for (let k = 1 + Math.floor(Math.random() * 3); k > 0; k--)
+    addTree(ix0 + Math.random() * (ix1 - ix0), iz0 + Math.random() * (iz1 - iz0), 0.55 + Math.random() * 0.35);
+}
+scene.add(new THREE.Mesh(mergeGeometries(roadParts), townMat)); // all roads in one mesh
+
+// forest around the town, kept off the main roads
+for (let i = 0; i < 180; i++) {
+  const ang = Math.random() * Math.PI * 2, r = 205 + Math.random() * 190;
+  const x = CX + Math.cos(ang) * r, z = CZ + Math.sin(ang) * r;
+  if ((Math.abs(x - CX) < EDGE + 10 && Math.abs(z - CZ) < EDGE + 10) || Math.abs(x - CX) < 9 || Math.abs(z - CZ) < 9) continue;
+  addTree(x, z, 0.8 + Math.random() * 0.8, Math.random() < 0.25);
+}
+
+// push a point (the dragon) out of anything solid, along the shallowest way out
+function collide(p, R) {
+  for (const b of solids) {
+    const ox = R + b.hw - Math.abs(p.x - b.x); if (ox <= 0) continue;
+    const oz = R + b.hd - Math.abs(p.z - b.z); if (oz <= 0) continue;
+    const oy = b.top + R - p.y; if (oy <= 0) continue;
+    if (oy < ox && oy < oz) p.y += oy;                       // skim over the roof
+    else if (ox < oz) p.x += (p.x >= b.x ? 1 : -1) * ox;     // blocked by a side wall
+    else p.z += (p.z >= b.z ? 1 : -1) * oz;
+  }
+  for (const m of peaks) {
+    if (p.y >= m.h) continue;
+    const dist = Math.hypot(p.x - m.x, p.z - m.z) || 1e-3, rad = m.w * (1 - p.y / m.h) + R;
+    if (dist < rad) { p.x = m.x + (p.x - m.x) * rad / dist; p.z = m.z + (p.z - m.z) * rad / dist; }
+  }
+}
+
+const cloudMat = mat('#ffffff', { roughness: 1, emissive: '#ffb27a', emissiveIntensity: 0.35 }); // sunset-tinted
+const clouds = []; // drift with the wind (see loop)
+for (let i = 0; i < 40; i++) {
+  const c = new THREE.Group(); c.position.set((Math.random() - 0.5) * 900, 45 + Math.random() * 40, (Math.random() - 0.5) * 900);
+  for (let j = 0; j < 4; j++) add(c, ball, cloudMat, [j * 5, Math.random() * 2, Math.random() * 4], [6, 4, 5]);
+  scene.add(c); clouds.push(c);
+}
+
+// ---------- dragon (local forward = +Z) ----------
+const dragon = new THREE.Group();
+dragon.rotation.order = 'YXZ';
+dragon.position.set(0, 55, 0);
+scene.add(dragon);
+
+add(dragon, ball, M.body, [0, 0, 0], [0.9, 0.8, 1.6]);
+add(dragon, ball, M.belly, [0, -0.25, 0.1], [0.75, 0.6, 1.4]);
+M.belly.emissive.set('#ff6a1a'); M.belly.emissiveIntensity = 0; // glows when breathing fire
+const neckMats = [];
+let throatGlow = 0;
+for (let z = -1.1; z <= 1.1; z += 0.44)
+  add(dragon, cone, M.dark, [0, 0.8 * Math.sqrt(1 - (z / 1.6) ** 2), z], [0.13, 0.45, 0.13], [-0.4, 0, 0]);
+
+// neck: spheres along a curve up to the head
+const neckCurve = new THREE.CatmullRomCurve3([new THREE.Vector3(0, 0.3, 1.2), new THREE.Vector3(0, 0.9, 2.0), new THREE.Vector3(0, 1.5, 2.6)]);
+for (let i = 0; i <= 6; i++) {
+  const p = neckCurve.getPoint(i / 6), r = 0.5 - i * 0.03;
+  // each neck segment gets its own material so the fire-glow can pulse up the throat (see loop)
+  const m = M.body.clone(); m.emissive.set('#ff4a0a'); m.emissiveIntensity = 0; neckMats.push(m);
+  add(dragon, ball, m, [p.x, p.y, p.z], [r, r, r]);
+  add(dragon, cone, M.dark, [p.x, p.y + r * 0.9, p.z], [0.08, 0.3, 0.08], [-0.5, 0, 0]);
+}
+
+const head = new THREE.Group(); head.position.set(0, 1.75, 3.0); head.rotation.order = 'YXZ'; dragon.add(head);
+add(head, ball, M.body, [0, 0, 0], [0.42, 0.36, 0.5]);
+add(head, ball, M.body, [0, -0.04, 0.6], [0.26, 0.2, 0.6]);       // snout
+add(head, ball, M.dark, [0, -0.24, 0.45], [0.22, 0.1, 0.55]);     // jaw
+for (const s of [-1, 1]) {
+  add(head, cone, M.horn, [s * 0.22, 0.3, -0.35], [0.09, 0.8, 0.09], [-1.1, 0, -s * 0.35]);
+  add(head, cone, M.horn, [s * 0.3, 0.05, -0.35], [0.05, 0.4, 0.05], [-1.3, 0, -s * 0.9]);
+  add(head, ball, M.eye, [s * 0.25, 0.12, 0.25], [0.07, 0.06, 0.07]);
+  add(head, cone, M.horn, [s * 0.12, -0.18, 0.85], [0.03, 0.12, 0.03], [Math.PI, 0, 0]); // fang
+}
+const mouth = new THREE.Object3D(); mouth.position.set(0, -0.14, 1.2); head.add(mouth);
+
+// wings: a flat membrane shape with bones, hinged at the shoulder
+function bone(parent, a, b, r) {
+  const dir = new THREE.Vector3().subVectors(b, a), len = dir.length();
+  const m = add(parent, new THREE.CylinderGeometry(r, r, len, 5), M.bone, [(a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2]);
+  m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
+}
+const wings = [];
+for (const side of [-1, 1]) {
+  const pivot = new THREE.Group(); pivot.position.set(side * 0.6, 0.5, 0.4); dragon.add(pivot);
+  const w = new THREE.Group(); w.scale.x = side; pivot.add(w);
+  // 2D outline: x = out from body, y = forward
+  const elbow = [1.3, 0.8], wrist = [2.7, 1.1], root = [0, -1.0];
+  const tips = [[4.1, -0.3], [3.4, -1.6], [2.1, -2.3], [0.8, -1.9]];
+  const s = new THREE.Shape();
+  s.moveTo(0, 0.4); s.lineTo(...elbow); s.lineTo(...wrist); s.lineTo(...tips[0]);
+  let prev = tips[0];
+  for (const p of [...tips.slice(1), root]) { // scalloped edge bowing in toward the wrist
+    const mx = (prev[0] + p[0]) / 2, my = (prev[1] + p[1]) / 2;
+    s.quadraticCurveTo(mx + (wrist[0] - mx) * 0.3, my + (wrist[1] - my) * 0.3, ...p);
+    prev = p;
+  }
+  const geo = new THREE.ShapeGeometry(s, 8); geo.rotateX(Math.PI / 2); // lay flat: shape y -> +Z
+  w.add(new THREE.Mesh(geo, M.wing));
+  const v = ([x, y]) => new THREE.Vector3(x, 0.02, y);
+  bone(w, v([0, 0.4]), v(elbow), 0.07); bone(w, v(elbow), v(wrist), 0.06);
+  for (const t of tips) bone(w, v(wrist), v(t), 0.03);
+  add(w, cone, M.horn, [wrist[0], 0.05, wrist[1] + 0.15], [0.05, 0.25, 0.05], [Math.PI / 2, 0, 0]); // wing claw
+  wings.push({ pivot, side });
+}
+
+const legs = []; // back legs: tucked in flight, stride when walking
+for (const s of [-1, 1]) {
+  const hip = new THREE.Group(); hip.position.set(s * 0.45, -0.45, -0.5); dragon.add(hip);
+  add(hip, new THREE.CapsuleGeometry(0.17, 0.5, 3, 6), M.body, [0, -0.35, 0]);
+  add(hip, cone, M.horn, [0, -0.75, 0.12], [0.05, 0.15, 0.05], [1.6, 0, 0]);
+  hip.rotation.x = 1.0; legs.push({ hip, s });
+}
+
+// tail: chain of shrinking spheres, repositioned every frame
+const tail = [];
+for (let i = 0; i < 18; i++) {
+  const r = 0.5 * (1 - i / 18) + 0.07;
+  const seg = add(dragon, ball, M.body, [0, 0, 0], [r, r, r]);
+  if (i % 2 === 0) add(seg, cone, M.dark, [0, 0.95, 0], [0.25, 0.7, 0.25], [-0.5, 0, 0]);
+  tail.push(seg);
+}
+add(tail.at(-1), cone, M.dark, [0, 0, -1.8], [2.5, 3, 0.5], [-Math.PI / 2, 0, 0]);
+
+// ---------- castle defenders: purely for show, their arrows can't hurt the dragon ----------
+const figure = (tunic, extra = []) => mergeGeometries([
+  tinted(box, '#3a3026').scale(0.5, 0.7, 0.35).translate(0, 0.35, 0),          // legs
+  tinted(box, tunic).scale(0.62, 0.85, 0.42).translate(0, 1.1, 0),              // body
+  tinted(ball, '#e0b48c').scale(0.25, 0.27, 0.25).translate(0, 1.78, 0),        // head
+  ...extra,
+]);
+const ARCHER_GEO = figure('#2f4f8f', [
+  tinted(cone, '#7d8894').scale(0.3, 0.32, 0.3).translate(0, 2.05, 0),         // helmet
+  tinted(box, '#6b4a2a').scale(0.07, 1.4, 0.07).translate(0.42, 1.15, 0.28),    // bow
+]);
+const archers = [];
+for (const [wx, wz, alongX] of [[0, -HALF, true], [0, HALF, true], [-HALF, 0, false], [HALF, 0, false]])
+  for (const s of [-20, -12, 12, 20]) { // on the wall-walks, between the towers
+    const x = CX + wx + (alongX ? s : 0), z = CZ + wz + (alongX ? 0 : s);
+    const mesh = new THREE.Mesh(ARCHER_GEO, townMat); mesh.position.set(x, 14, z); scene.add(mesh);
+    archers.push({ mesh, x, y: 14, z, cool: 1 + Math.random() * 3, duck: 0, down: 0 });
+  }
+// ballista on the keep roof, in front of the central tower
+const ballista = new THREE.Group(); ballista.position.set(CX, 28, CZ - 2.5); scene.add(ballista);
+ballista.add(new THREE.Mesh(mergeGeometries([
+  tinted(box, '#5a3d26').scale(1.6, 0.8, 3).translate(0, 0.4, 0),               // stand
+  tinted(box, '#6b4a2a').scale(0.5, 0.5, 3.6).translate(0, 1.05, 0.2),          // rail
+  tinted(box, '#4a3220').scale(4.2, 0.35, 0.35).translate(0, 1.15, 1.6),        // bow arms
+  tinted(cyl, '#9aa3ad').scale(0.08, 3.2, 0.08).rotateX(Math.PI / 2).translate(0, 1.4, 0.4), // loaded bolt
+]), townMat));
+const ballistaState = { cool: 3 };
+
+// arrows and bolts (pooled): fly on a ballistic arc, glance off the dragon, stick in the ground
+const ARROW_GEO = mergeGeometries([
+  tinted(cyl, '#6b4a2a').scale(0.05, 1.6, 0.05),
+  tinted(cone, '#9aa3ad').scale(0.09, 0.25, 0.09).translate(0, 0.9, 0),
+  tinted(box, '#e8e0d0').scale(0.2, 0.3, 0.02).translate(0, -0.7, 0),
+]).rotateX(Math.PI / 2); // point along +Z so lookAt aims it
+const arrows = Array.from({ length: 70 }, () => {
+  const mesh = new THREE.Mesh(ARROW_GEO, townMat); mesh.visible = false; scene.add(mesh);
+  return { mesh, vel: new THREE.Vector3(), life: 0, stuck: false };
+});
+const GRAVITY = 30, arrowTmp = new THREE.Vector3();
+
+// ---------- townspeople: walk the streets, flee from fire and from a low-flying dragon ----------
+const PEOPLE = 260;
+const tunics = ['#7a3b2e', '#3d5a3a', '#5b4a7a', '#8a6a3a', '#3a5570', '#7a7a6a', '#9a4a5a'];
+const peopleBody = new THREE.InstancedMesh(mergeGeometries([
+  tinted(box, '#ffffff').scale(0.5, 0.7, 0.35).translate(0, 0.35, 0),
+  tinted(box, '#ffffff').scale(0.62, 0.85, 0.42).translate(0, 1.1, 0),
+]), townMat, PEOPLE);
+const peopleHead = new THREE.InstancedMesh(tinted(ball, '#e0b48c').scale(0.25, 0.27, 0.25).translate(0, 1.78, 0), townMat, PEOPLE);
+scene.add(peopleBody, peopleHead);
+const people = [];
+const STREETS = GRID; // walk along any grid line
+for (let i = 0; i < PEOPLE; i++) {
+  const line = pick(STREETS);
+  let along = (Math.random() * 2 - 1) * EDGE;
+  if (line === 0 && Math.abs(along) < 55) along = Math.sign(along || 1) * (55 + Math.random() * 100); // not inside the castle
+  people.push({ axis: Math.random() < 0.5 ? 'x' : 'z', line, along, dir: Math.random() < 0.5 ? 1 : -1,
+    lat: (Math.random() < 0.5 ? -1 : 1) * (halfWidth(line) - 0.7), walk: 1.2 + Math.random() * 0.8,
+    panic: 0, step: Math.random() * 10,
+    braveRoll: Math.random(), target: null, goal: null, ffTime: 0, fighting: false }); // firefighting (see updatePeople)
+  peopleBody.setColorAt(i, new THREE.Color(pick(tunics)).multiplyScalar(1.4));
+}
+const personMatrix = new THREE.Matrix4(), personQuat = new THREE.Quaternion(), personPos = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), ONE = new THREE.Vector3(1, 1, 1);
+
+// everything solid casts and catches shadows (sprites below are added after, so they don't)
+scene.traverse(o => { if (o.isMesh) o.castShadow = o.receiveShadow = true; });
+
+// ---------- fire ----------
+const fireTex = (() => {
+  const cv = document.createElement('canvas'); cv.width = cv.height = 64;
+  const x = cv.getContext('2d'), g = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+  g.addColorStop(0, '#fff'); g.addColorStop(0.4, 'rgba(255,255,255,0.6)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+  x.fillStyle = g; x.fillRect(0, 0, 64, 64);
+  return new THREE.CanvasTexture(cv);
+})();
+// sun disc: a glowing sprite kept far away in the sun's direction
+const sunDisc = new THREE.Sprite(new THREE.SpriteMaterial({ map: fireTex, fog: false, depthWrite: false, color: new THREE.Color('#ffd9a0').multiplyScalar(3) }));
+sunDisc.scale.setScalar(110); scene.add(sunDisc);
+
+// flickering firelight: one at the mouth, a few shared between the nearest burning buildings
+// (fixed count, always in the scene, so shaders never recompile)
+const mouthLight = new THREE.PointLight('#ff7a1a', 0, 60, 1.5); scene.add(mouthLight);
+const fireLights = Array.from({ length: 6 }, () => { const l = new THREE.PointLight('#ff6a1a', 0, 45, 1.5); scene.add(l); return l; });
+
+// one shared pool of sprites for breath, burning buildings, embers and smoke
+const flames = Array.from({ length: 2000 }, () => {
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: fireTex, transparent: true, depthWrite: false }));
+  s.visible = false; scene.add(s);
+  return { s, vel: new THREE.Vector3(), life: 0, kind: 'breath', size: 1, decay: 0.03 };
+});
+let nextFlame = 0;
+function spawn(kind, x, y, z, vx, vy, vz, size = 1, decay = 0.03) {
+  const p = flames[nextFlame++ % flames.length]; // oldest gets recycled
+  Object.assign(p, { kind, life: 1, size, decay });
+  p.s.visible = true; p.s.position.set(x, y, z); p.vel.set(vx, vy, vz);
+  return p;
+}
+const mouthPos = new THREE.Vector3(), mouthDir = new THREE.Vector3();
+
+// ---------- tuning: live-adjustable values, shown as sliders and remembered in this browser ----------
+// [key, label, min, max, step, default]; ['#', title] starts a new section
+const TUNING = [
+  ['windStrength', 'Wind strength',                0,   1,     0.05,   0.3],
+  ['windDir',      'Wind direction (°)',           0,   355,   5,      60],
+  ['showerEvery',  'Showers: dry spell (s)',       10,  600,   5,      90],
+  ['showerLength', 'Showers: rain lasts (s)',      5,   300,   5,      20],
+  ['#', 'Fire'],
+  ['heatTime',     'Time to full heat (s)',        0.5, 8,     0.1,    3],
+  ['flames',       'Extra flames at full heat',    0,   30,    1,      10],
+  ['reach',        'Extra reach at full heat (×)', 0,   3,     0.1,    1.2],
+  ['spread',       'Cone widening at full heat',   0,   1.2,   0.05,   0.45],
+  ['size',         'Flame size boost at full heat',0,   3,     0.1,    1.2],
+  ['burnRadius',   'Burn zone at full heat',       0,   12,    0.5,    4],
+  ['rumble',       'Camera rumble',                0,   1,     0.05,   0.25],
+  ['burnTime',     'Building burn time (s)',       60,  300,   1,      60],
+  ['spreadChance', 'Fire spread chance',           0,   0.01,  0.0001, 0.0003],
+  ['#', 'Townsfolk'],
+  ['bravery',      'Firefighters (% of townsfolk)', 0,  100,   5,      25],
+  ['waterNeeded',  'Water to save a house',         0.5, 15,   0.5,    3],
+];
+const SLIDERS = TUNING.filter(e => e[0] !== '#');
+const T = Object.fromEntries(SLIDERS.map(([k, , , , , d]) => [k, d]));
+try { // restore saved values, ignoring anything missing, non-numeric or out of range
+  const saved = JSON.parse(localStorage.getItem('dragonTuning') || '{}');
+  for (const [k, , min, max] of SLIDERS) if (Number.isFinite(saved[k])) T[k] = Math.min(max, Math.max(min, saved[k]));
+} catch {}
+const saveTuning = () => { try { localStorage.setItem('dragonTuning', JSON.stringify(T)); } catch {} };
+const sliders = document.getElementById('sliders');
+const fmt = (v, step) => (+v).toFixed(Math.max(0, -Math.floor(Math.log10(step))));
+const sliderUI = {}; // key -> sync function
+for (const [k, label, min, max, step] of TUNING) {
+  if (k === '#') { const h = document.createElement('div'); h.className = 'sect'; h.textContent = label; sliders.appendChild(h); continue; }
+  const el = document.createElement('label');
+  el.innerHTML = `<div class="row"><span>${label}</span><output></output></div><input type="range" min="${min}" max="${max}" step="${step}">`;
+  const input = el.querySelector('input'), out = el.querySelector('output');
+  sliderUI[k] = () => { input.value = T[k]; out.textContent = fmt(T[k], step); };
+  sliderUI[k]();
+  input.addEventListener('input', () => { T[k] = +input.value; out.textContent = fmt(T[k], step); saveTuning(); });
+  input.addEventListener('pointerup', () => input.blur()); // hand the keyboard straight back to flying
+  sliders.appendChild(el);
+}
+document.getElementById('tuneReset').addEventListener('click', () => {
+  for (const [k, , , , , d] of SLIDERS) { T[k] = d; sliderUI[k](); }
+  saveTuning();
+});
+
+// world toggles (night / rain / slow-mo), also remembered in this browser
+const opts = { night: false, rain: false, showers: false, slowmo: true };
+try { const s = JSON.parse(localStorage.getItem('dragonOpts') || '{}'); for (const k in opts) if (typeof s[k] === 'boolean') opts[k] = s[k]; } catch {}
+const optBoxes = { night: 'optNight', rain: 'optRain', showers: 'optShowers', slowmo: 'optSlowmo' };
+// timed showers: dry for T.showerEvery s, then rain for T.showerLength s, repeating
+let showerOn = false, showerT = 0;
+const raining = () => opts.rain || showerOn;
+function updateShowers(dtS) {
+  if (!opts.showers) { showerT = 0; if (showerOn) { showerOn = false; applyEnv(); } return; }
+  showerT += dtS;
+  if (!showerOn && showerT >= T.showerEvery) { showerOn = true; showerT = 0; applyEnv(); banner('🌧 A shower rolls in', 2); }
+  else if (showerOn && showerT >= T.showerLength) { showerOn = false; showerT = 0; applyEnv(); banner('☀ The rain stops', 2); }
+}
+function setOpt(k, v) {
+  opts[k] = v; document.getElementById(optBoxes[k]).checked = v;
+  try { localStorage.setItem('dragonOpts', JSON.stringify(opts)); } catch {}
+  applyEnv();
+}
+for (const k in optBoxes) {
+  const cb = document.getElementById(optBoxes[k]); cb.checked = opts[k];
+  cb.addEventListener('change', () => setOpt(k, cb.checked));
+}
+
+// stars and rain (only shown when needed)
+const stars = (() => {
+  const n = 1400, p = new Float32Array(n * 3), v = new THREE.Vector3();
+  for (let i = 0; i < n; i++) { v.randomDirection(); v.y = Math.abs(v.y) * 0.95 + 0.04; v.normalize().multiplyScalar(900); p.set([v.x, v.y, v.z], i * 3); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3));
+  const s = new THREE.Points(g, new THREE.PointsMaterial({ color: '#dfe6ff', size: 1.6, sizeAttenuation: false, fog: false }));
+  s.visible = false; scene.add(s); return s;
+})();
+const RAIN = 2500, rainPos = new Float32Array(RAIN * 6), rainGeo = new THREE.BufferGeometry();
+rainGeo.setAttribute('position', new THREE.BufferAttribute(rainPos, 3));
+const rainLines = new THREE.LineSegments(rainGeo, new THREE.LineBasicMaterial({ color: '#b4c0d0', transparent: true, opacity: 0.4 }));
+rainLines.frustumCulled = false; rainLines.visible = false; scene.add(rainLines);
+const rainDrops = Array.from({ length: RAIN }, () => new THREE.Vector3(0, -1, 0)); // y<0: respawn next frame
+const wind = new THREE.Vector3();
+function updateWeather(f) {
+  const a = T.windDir * Math.PI / 180; wind.set(Math.cos(a), 0, Math.sin(a)).multiplyScalar(T.windStrength);
+  for (const c of clouds) { // drift and wrap round
+    c.position.x += wind.x * 0.08 * f; c.position.z += wind.z * 0.08 * f;
+    if (Math.abs(c.position.x) > 460) c.position.x = -Math.sign(c.position.x) * 450;
+    if (Math.abs(c.position.z) > 460) c.position.z = -Math.sign(c.position.z) * 450;
+  }
+  if (!raining()) return;
+  const cp = camera.position, fall = 1.7, wx = wind.x * 0.7, wz = wind.z * 0.7;
+  for (let i = 0; i < RAIN; i++) {
+    const d = rainDrops[i];
+    d.y -= fall * f; d.x += wx * f; d.z += wz * f;
+    if (d.y < 0 || d.y < cp.y - 30 || Math.abs(d.x - cp.x) > 45 || Math.abs(d.z - cp.z) > 45) // left the box round the camera
+      d.set(cp.x + (Math.random() - 0.5) * 90, cp.y - 25 + Math.random() * 60, cp.z + (Math.random() - 0.5) * 90);
+    rainPos.set([d.x, d.y, d.z, d.x - wx * 1.4, d.y + fall * 1.4, d.z - wz * 1.4], i * 6);
+  }
+  rainGeo.attributes.position.needsUpdate = true;
+}
+// apply night/rain to sky, fog, lights, clouds and lit windows
+function applyEnv() {
+  const n = opts.night, r = raining();
+  scene.background = SKIES[(r ? 'rain' : '') + (n ? (r ? 'Night' : 'night') : (r ? 'Day' : 'day'))];
+  scene.fog.color.set(n ? (r ? '#0a0d14' : '#0d1222') : (r ? '#8e9398' : '#efb488'));
+  scene.fog.near = r ? 60 : n ? 90 : 140; scene.fog.far = r ? 380 : n ? 520 : 650;
+  hemi.color.set(n ? '#5a6a9a' : r ? '#c8ccd2' : '#ffe2c4'); hemi.groundColor.set(n ? '#141018' : '#5a4636');
+  hemi.intensity = n ? (r ? 0.5 : 0.55) : (r ? 1.1 : 1.6);
+  sun.color.set(n ? '#9fb4ff' : r ? '#d8dce2' : '#ffc98a'); sun.intensity = n ? (r ? 0.45 : 0.9) : (r ? 0.9 : 3);
+  lightDir = n ? MOON_DIR : SUN_DIR;
+  sunDisc.material.color.set(n ? '#dfe8ff' : '#ffd9a0').multiplyScalar(n ? 1.5 : 3);
+  sunDisc.scale.setScalar(n ? 55 : 110); sunDisc.visible = !r;
+  stars.visible = n && !r;
+  cloudMat.color.set(n ? '#3a4258' : r ? '#8a8e94' : '#ffffff'); cloudMat.emissive.set(n ? '#0a1020' : r ? '#202326' : '#ffb27a');
+  nightGlow.value = n ? 1.1 : 0;
+  bloom.strength = n ? 1.0 : 0.8;
+  rainLines.visible = r;
+}
+applyEnv();
+// after any click in the panel, give the keyboard back so Space breathes fire instead of pressing a button
+document.getElementById('tune').addEventListener('click', () => setTimeout(() => document.activeElement?.blur()));
+
+// burning: a hit house/tree flames for T.burnTime s while charring, then smokes for 15 s more
+const charcoal = new THREE.Color('#1c1a18');
+const burning = [], ruins = []; // ruins: burned out, smouldering forever
+const flammable = solids.filter(b => b.obj), hud = document.getElementById('hud'), bannerEl = document.getElementById('banner');
+let burntCount = 0;
+
+// ---------- score, combos, missions ----------
+let score = 0, best = 0, combo = 0, comboTimer = 0, comboMult = 1;
+try { best = Math.max(0, +localStorage.getItem('dragonBest') || 0); } catch {}
+document.getElementById('bestReset').addEventListener('click', () => {
+  best = score; try { localStorage.setItem('dragonBest', best); } catch {} hudTimer = 0;
+});
+function addScore(pts) {
+  score += pts;
+  if (score > best) { best = score; try { localStorage.setItem('dragonBest', best); } catch {} }
+}
+let bannerTimer = 0;
+function banner(text, secs = 2.5) { bannerEl.textContent = text; bannerEl.classList.add('show'); bannerTimer = secs; }
+const inMarket = p => Math.abs(p.x - CX) < 46 && p.z > CZ - 91 && p.z < CZ - 53;
+// each mission: text, goal, and either event handlers (on.<event> returns true to count) or a check(); time = limit in s
+const MISSIONS = [
+  { text: 'Burn 15 buildings', goal: 15, on: { burn: b => !b.tree } },
+  { text: 'Torch the trees in the market square', goal: marketTrees.length, start: m => m.progress = marketTrees.filter(b => b.burnt).length, on: { burn: b => marketTrees.includes(b) } },
+  { text: 'Burn 25 things within 30 seconds', goal: 25, time: 30, on: { burn: () => true } },
+  { text: 'Make the castle archers duck 8 times', goal: 8, on: { duck: () => true } },
+  { text: 'Scatter 30 townsfolk', goal: 30, on: { scatter: () => true } },
+  { text: 'Reach a ×5 combo', goal: 1, on: { combo: m => m >= 5 } },
+  { text: 'Land in the market square and roar (L, then R)', goal: 1, on: { roar: () => mode === 'walk' && inMarket(dragon.position) } },
+  { text: 'Burn half the town', goal: 1, check: () => burntCount >= flammable.length / 2 },
+];
+const mission = { i: 0, progress: 0, timeLeft: 0, gap: 0 };
+function startMission(i) {
+  mission.i = i; mission.progress = 0; mission.gap = 0;
+  const m = MISSIONS[i]; if (!m) return;
+  mission.timeLeft = m.time || 0; m.start?.(mission);
+}
+function missionEvent(name, arg) {
+  const m = MISSIONS[mission.i];
+  if (!m || mission.gap > 0 || !m.on?.[name]?.(arg)) return;
+  if (m.time && mission.progress === 0) mission.timeLeft = m.time; // timer starts with the first one
+  if (++mission.progress >= m.goal) completeMission();
+}
+function completeMission() {
+  mission.gap = 2.5; // short pause, then the next one (set first: the victory roar below must not count again)
+  addScore(500); banner(`Mission complete! +500`); roar(); // a victory roar (skipped if already roaring)
+}
+function updateMissions(dtS) {
+  const m = MISSIONS[mission.i];
+  if (mission.gap > 0) { if ((mission.gap -= dtS) <= 0) startMission(mission.i + 1); return; }
+  if (!m) return;
+  if (m.check?.()) { mission.progress = m.goal; completeMission(); return; }
+  if (m.time && mission.progress > 0 && (mission.timeLeft -= dtS) <= 0) { banner('Too slow — try again'); startMission(mission.i); }
+}
+startMission(0);
+let hudTimer = 0;
+function updateHud(dtS) {
+  if ((bannerTimer -= dtS) <= 0) bannerEl.classList.remove('show');
+  if ((comboTimer -= dtS) <= 0) combo = 0;
+  if ((lossTimer -= dtS) <= 0) lossShown = 0;
+  if ((hudTimer -= dtS) > 0) return; hudTimer = 0.1; // ~10 updates a second is plenty
+  const m = MISSIONS[mission.i];
+  const goal = !m ? 'All missions done — free roam!' : `${m.text}` +
+    (m.goal > 1 ? ` (${Math.min(mission.progress, m.goal)}/${m.goal})` : '') +
+    (m.time && mission.progress > 0 ? ` · ${Math.ceil(mission.timeLeft)}s` : '');
+  hud.innerHTML = `🏆 Score ${score.toLocaleString()} · Best ${best.toLocaleString()}` +
+    `<div class="sub">🔥 ${burntCount} / ${flammable.length} burned` + (savedCount ? ` · 💧 ${savedCount} saved` : '') +
+    (opts.showers && !opts.rain ? (showerOn ? ` · 🌧 ${Math.ceil(T.showerLength - showerT)}s` : ` · ☀ rain in ${Math.ceil(T.showerEvery - showerT)}s`) : '') +
+    (lossShown ? ` · <span class="loss">−${lossShown} 💧</span>` : '') +
+    (combo > 1 && comboMult > 1 ? ` · <span class="combo">COMBO ×${comboMult}</span>` : '') +
+    (burntCount >= flammable.length * 0.9 ? ' · The town is ash!' : '') + '</div>' +
+    `<div class="mission">🎯 ${mission.gap > 0 ? 'Next mission coming up…' : goal}</div>`;
+}
+
+function ignite(b) {
+  b.burnt = true; b.t = 0; b.water = 0; b.top0 ??= b.top; b.tilt = (Math.random() - 0.5) * 0.3; burning.push(b);
+  b.near = flammable.filter(o => o !== b && Math.hypot(o.x - b.x, o.z - b.z) < 16); // fire can jump to these
+  b.obj.traverse(m => {
+    if (!m.isMesh) return;
+    m.material = m.material.clone(); delete m.material.onBeforeCompile; // charred houses' windows go dark
+    m.userData.base = m.material.color.clone();
+  });
+  burntCount++;
+  // combo: things catching within 2.5 s of each other; multiplier climbs every 4, up to ×5
+  combo++; comboTimer = 2.5; comboMult = Math.min(5, 1 + Math.floor((combo - 1) / 4));
+  b.pts = (b.tree ? 5 : 10) * comboMult; addScore(b.pts); // remembered so a save can take it back
+  missionEvent('burn', b); missionEvent('combo', comboMult);
+  soundIgnite(Math.hypot(b.x - dragon.position.x, b.z - dragon.position.z));
+}
+// a house the townsfolk can still save: alight but not yet black
+const savable = b => b.burnt && !b.tree && b.t < T.burnTime * 0.5;
+let savedCount = 0, lossShown = 0, lossTimer = 0;
+function saveHouse(b) {
+  const i = burning.indexOf(b); if (i >= 0) burning.splice(i, 1);
+  b.burnt = false; b.water = 0; b.t = 0;
+  b.obj.material = townMat; // back to the shared material: original colours, windows light up again at night
+  b.obj.scale.y = 1; b.obj.rotation.z = 0; b.top = b.top0;
+  burntCount--; savedCount++;
+  // a save takes back the points that fire earned (best score keeps its peak); shown briefly in the HUD
+  score = Math.max(0, score - (b.pts || 0)); lossShown += b.pts || 0; lossTimer = 1.5; hudTimer = 0;
+  for (let k = 0; k < 16; k++) // a puff of steam as the fire goes out
+    spawn('steam', b.x + (Math.random() - 0.5) * b.hw * 2, b.top * 0.7, b.z + (Math.random() - 0.5) * b.hd * 2,
+      wind.x * 0.1, 0.12 + Math.random() * 0.08, wind.z * 0.1, 1.6, 0.012);
+  soundSteam(arrowTmp.set(b.x, 2, b.z));
+}
+function updateBurning(dt, f) {
+  // with lots of fires at once, each emits fewer particles so the shared pool (and the dragon's breath) isn't starved
+  const active = burning.reduce((n, b) => n + (b.t < T.burnTime), 0);
+  const thin = Math.min(1, 40 / Math.max(1, active));
+  // rain: fires burn out faster and hardly spread
+  const rainSpread = raining() ? 0.15 : 1;
+  // fully black at half the burn time (until then townsfolk can still save it), then it slumps into a ruin
+  const blackAt = T.burnTime * 0.5, slump = Math.min(T.burnTime * 0.5, 8);
+  for (let i = burning.length - 1; i >= 0; i--) {
+    const b = burning[i], notBlack = b.t < blackAt;
+    // rain: soaks fires that aren't black yet (slowing them, then putting them out); black ones just die down faster
+    b.t += dt * (raining() ? (notBlack ? 0.6 : 2.5) : 1);
+    if (raining() && notBlack && (b.water += dt * 0.7) >= T.waterNeeded) { saveHouse(b); continue; }
+    const char = Math.min(1, b.t / blackAt);
+    b.obj.traverse(m => { if (m.isMesh) m.material.color.copy(m.userData.base).lerp(charcoal, char); });
+    // slump into a low, leaning ruin
+    const k = Math.min(1, Math.max(0, (b.t - blackAt) / slump));
+    b.obj.scale.y = 1 - 0.7 * k; b.obj.rotation.z = b.tilt * k; b.top = b.top0 * b.obj.scale.y;
+    const rx = () => b.x + (Math.random() - 0.5) * b.hw * 2, rz = () => b.z + (Math.random() - 0.5) * b.hd * 2;
+    if (b.t < T.burnTime) {
+      if (Math.random() < 0.6 * f * thin)
+        spawn('fire', rx(), Math.random() * b.top, rz(), (Math.random() - 0.5) * 0.04, 0.12 + Math.random() * 0.1, (Math.random() - 0.5) * 0.04, 1.4, 0.025);
+      if (Math.random() < 0.12 * f * thin)
+        spawn('ember', rx(), b.top, rz(), (Math.random() - 0.5) * 0.3, 0.5 + Math.random() * 0.4, (Math.random() - 0.5) * 0.3, 0.25, 0.008);
+      // spread to neighbours, much more likely downwind
+      if (b.t > 2) for (const n of b.near) if (!n.burnt) {
+        const dx = n.x - b.x, dz = n.z - b.z, l = Math.hypot(dx, dz) || 1;
+        const downwind = Math.max(0.15, 1 + 2.5 * (dx * wind.x + dz * wind.z) / l);
+        if (Math.random() < T.spreadChance * downwind * rainSpread * f) ignite(n);
+      }
+    }
+    // glowing coals left on the ground, and smoke that hangs and drifts
+    if (b.t > 1 && b.t < T.burnTime + 10 && Math.random() < 0.08 * f * thin)
+      spawn('coal', rx(), 0.3 + Math.random() * 0.5, rz(), 0, 0, 0, 0.8, 0.004);
+    if (b.t < (T.burnTime + 15) && Math.random() < 0.25 * f * thin * (raining() ? 1.6 : 1)) // rain: extra steam
+      spawn('smoke', rx(), b.top, rz(), wind.x * 0.1, 0.1 + Math.random() * 0.05, wind.z * 0.1, 2, 0.005);
+    if (b.t >= (T.burnTime + 15)) { burning.splice(i, 1); ruins.push(b); }
+  }
+  // burned-out ruins smoulder forever: thin wisps of smoke from random ruins, on a shared budget
+  // (up to 2 a frame however many ruins there are, so it stays cheap and leaves particles for the fire)
+  for (let n = Math.min(ruins.length * 0.05, 2) * f; n > 0; n--) if (Math.random() < Math.min(1, n)) {
+    const b = ruins[Math.random() * ruins.length | 0];
+    spawn('smoke', b.x + (Math.random() - 0.5) * b.hw * 1.4, b.top, b.z + (Math.random() - 0.5) * b.hd * 1.4,
+      wind.x * 0.1, 0.07 + Math.random() * 0.04, wind.z * 0.1, 1.3, 0.006);
+  }
+  // give the firelights to the burning buildings nearest the dragon
+  const lit = burning.filter(b => b.t < T.burnTime)
+    .sort((a, b) => Math.hypot(a.x - dragon.position.x, a.z - dragon.position.z) - Math.hypot(b.x - dragon.position.x, b.z - dragon.position.z));
+  fireLights.forEach((l, i) => {
+    const b = lit[i];
+    if (!b) { l.intensity = 0; return; }
+    const fade = Math.min(1, b.t * 2, (T.burnTime - b.t) / 2);
+    l.position.set(b.x, b.top + 2, b.z);
+    l.intensity = 350 * fade * (0.75 + Math.random() * 0.5);
+  });
+}
+
+// ---------- sound: all synthesized with Web Audio, no files ----------
+// browsers only allow audio after a key press or click, so it starts on the first one
+let ac = null, sfx = null, muted = false, roarUntil = 0, prevFlap = 0;
+function initAudio() {
+  if (ac) { ac.resume(); return; }
+  ac = new AudioContext();
+  const master = ac.createGain(); master.gain.value = 0.7; master.connect(ac.destination);
+  const noise = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate);
+  const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  // a looping filtered noise whose volume we steer every frame
+  const loop = (type, freq, Q) => {
+    const src = ac.createBufferSource(); src.buffer = noise; src.loop = true;
+    const f = ac.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = Q;
+    const g = ac.createGain(); g.gain.value = 0;
+    src.connect(f).connect(g).connect(master); src.start(); return { f, g };
+  };
+  sfx = { master, noise, breath: loop('bandpass', 900, 0.7), burn: loop('lowpass', 500, 0.5), wind: loop('lowpass', 300, 0.3),
+    rain: loop('highpass', 2500, 0.3) };
+}
+// one-shot burst of filtered noise with an attack/decay envelope
+function burst(type, freq, Q, peak, attack, decay) {
+  if (!sfx) return;
+  const t = ac.currentTime, src = ac.createBufferSource(); src.buffer = sfx.noise;
+  const f = ac.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = Q;
+  const g = ac.createGain(); g.gain.setValueAtTime(0, t);
+  g.gain.linearRampToValueAtTime(peak, t + attack); g.gain.exponentialRampToValueAtTime(0.001, t + attack + decay);
+  src.connect(f).connect(g).connect(sfx.master); src.start(t, Math.random()); src.stop(t + attack + decay + 0.05);
+  return f;
+}
+function soundIgnite(dist) { // low "whoomph", quieter further away
+  if (sfx && dist < 200) burst('lowpass', 220, 1, 0.6 / (1 + dist / 40), 0.03, 0.7);
+}
+// recorded sounds in sounds/ (from Pixabay); any missing file falls back to the synthesized version.
+// <audio> elements (not fetch) so they also work when index.html is opened straight from disk.
+const clips = {};
+for (const name of ['roar', 'growl', 'flap', 'fire']) {
+  const a = new Audio(`sounds/${name}.mp3`); a.preload = 'auto';
+  a.loop = name === 'flap' || name === 'fire';
+  a.addEventListener('canplaythrough', () => clips[name] = a, { once: true });
+}
+const playClip = (a, vol) => { a.currentTime = 0; a.volume = muted ? 0 : vol; a.play().catch(() => {}); };
+// fade a looping clip toward a target volume, pausing it once silent
+function loopClip(a, target, rate) {
+  if (!a) return;
+  a.level = (a.level || 0) + (target - (a.level || 0)) * rate;
+  a.volume = muted ? 0 : Math.min(1, a.level);
+  if (a.level > 0.01 && a.paused) a.play().catch(() => {});
+  else if (a.level <= 0.01 && !a.paused) a.pause();
+}
+let nextGrowl = Infinity;
+
+function growl() {
+  if (!clips.growl || ac.currentTime < roarUntil) return;
+  playClip(clips.growl, 0.8);
+  roarUntil = ac.currentTime + clips.growl.duration;
+}
+// little positional one-shots for the castle defenders (quieter further from the dragon)
+const nearVol = p => Math.max(0, 1 - p.distanceTo(dragon.position) / 140);
+const soundBow = p => burst('bandpass', 1700, 7, 0.1 * nearVol(p), 0.004, 0.12);
+const soundBallista = p => burst('lowpass', 170, 1, 0.45 * nearVol(p), 0.01, 0.35);
+const soundGlance = () => burst('highpass', 3200, 2, 0.15, 0.002, 0.09);
+const soundSteam = p => burst('highpass', 1400, 0.6, 0.3 * nearVol(p), 0.04, 0.9); // fire hissing out
+function roar() {
+  if (!sfx || ac.currentTime < roarUntil) return;
+  if (clips.roar) {
+    playClip(clips.roar, 1);
+    roarUntil = ac.currentTime + (clips.roar.duration || 3);
+  } else {
+    roarUntil = ac.currentTime + 3.2;
+    buildRoar(ac, sfx.master, sfx.noise, ac.currentTime);
+  }
+  roarScare();
+  missionEvent('roar'); // after roarUntil is set, so a mission's victory roar can't loop back here
+}
+// BEGIN buildRoar — standalone so it can also be rendered offline for testing
+function buildRoar(ctx, dest, noise, t) {
+  const dur = 3, end = t + dur;
+  const ramp3 = (p, a, b, c, peakAt) => { // start -> peak -> end shape used by most parameters
+    p.setValueAtTime(a, t); p.linearRampToValueAtTime(b, t + peakAt); p.exponentialRampToValueAtTime(c, end);
+  };
+  // 1. throat source: low detuned saws with a wobbly pitch, plus breath noise
+  const src = ctx.createGain(); src.gain.value = 1;
+  const wobble = ctx.createOscillator(), wobbleAmt = ctx.createGain();
+  wobble.frequency.value = 5.5; wobbleAmt.gain.value = 4; wobble.connect(wobbleAmt);
+  for (const [f, lvl] of [[58, 0.5], [59.3, 0.5], [116.5, 0.2]]) {
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = 'sawtooth'; ramp3(o.frequency, f * 0.85, f * 1.25, f * 0.75, 0.45);
+    wobbleAmt.connect(o.frequency); g.gain.value = lvl;
+    o.connect(g).connect(src); o.start(t); o.stop(end);
+  }
+  const breath = ctx.createBufferSource(), breathG = ctx.createGain();
+  breath.buffer = noise; breathG.gain.value = 0.3;
+  breath.connect(breathG).connect(src); breath.start(t, Math.random()); breath.stop(end);
+  // 2. rattle: chop the sound ~30 times a second, the flapping-throat texture of a growl
+  const rattle = ctx.createGain(), lfo = ctx.createOscillator(), lfoAmt = ctx.createGain();
+  rattle.gain.value = 0.6; lfo.type = 'triangle'; ramp3(lfo.frequency, 24, 34, 18, 0.5);
+  lfoAmt.gain.value = 0.35; lfo.connect(lfoAmt).connect(rattle.gain);
+  src.connect(rattle); lfo.start(t); lfo.stop(end); wobble.start(t); wobble.stop(end);
+  // 3. throat/jaw resonances that open up then close ("rrAAAOOOH")
+  const mouth = ctx.createGain(); mouth.gain.value = 1;
+  for (const [f, q, lvl] of [[320, 3, 1.6], [720, 4, 1.1], [1350, 5, 0.5], [2600, 6, 0.18]]) {
+    const bp = ctx.createBiquadFilter(), g = ctx.createGain();
+    bp.type = 'bandpass'; bp.Q.value = q; ramp3(bp.frequency, f * 0.7, f * 1.15, f * 0.6, 0.5);
+    g.gain.value = lvl; rattle.connect(bp).connect(g).connect(mouth);
+  }
+  // 4. grit + size: gentle saturation, then a dry/wet echo of a big space
+  const sat = ctx.createWaveShaper();
+  sat.curve = Float32Array.from({ length: 1024 }, (_, i) => Math.tanh(2.5 * (i / 512 - 1)));
+  const env = ctx.createGain();
+  env.gain.setValueAtTime(0.0001, t); env.gain.exponentialRampToValueAtTime(1, t + 0.18);
+  env.gain.linearRampToValueAtTime(0.8, t + 1.6); env.gain.exponentialRampToValueAtTime(0.001, end); // hold, then tail off
+  mouth.connect(sat).connect(env);
+  const ir = ctx.createBuffer(2, ctx.sampleRate * 2.5, ctx.sampleRate); // decaying noise = echoey cavern
+  for (let ch = 0; ch < 2; ch++) { const d = ir.getChannelData(ch); for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.exp(-3 * i / d.length * 2.5); }
+  const verb = ctx.createConvolver(); verb.buffer = ir;
+  const dry = ctx.createGain(), wet = ctx.createGain(); dry.gain.value = 0.55; wet.gain.value = 0.25;
+  env.connect(dry).connect(dest); env.connect(verb).connect(wet).connect(dest);
+  // 5. sub-bass rumble you feel more than hear
+  const sub = ctx.createOscillator(), subG = ctx.createGain();
+  ramp3(sub.frequency, 38, 48, 32, 0.5);
+  subG.gain.setValueAtTime(0.0001, t); subG.gain.exponentialRampToValueAtTime(0.35, t + 0.25); subG.gain.exponentialRampToValueAtTime(0.0001, end);
+  sub.connect(subG).connect(dest); sub.start(t); sub.stop(end);
+}
+// END buildRoar
+function updateAudio(breathing, climb) {
+  if (!sfx) return;
+  const t = ac.currentTime, set = (param, v, tc = 0.05) => param.setTargetAtTime(v, t, tc);
+  set(sfx.master.gain, muted ? 0 : 0.7, 0.1);
+  // recordings play outside Web Audio, so they're muted directly
+  if (muted) for (const n of ['roar', 'growl']) if (clips[n]) clips[n].volume = 0;
+  loopClip(clips.fire, breathing ? 1 : 0, breathing ? 0.4 : 0.08);
+  loopClip(clips.flap, amp > 0.3 ? 0.55 * amp / 0.7 : 0, 0.05); // silent while gliding
+  // a menacing growl now and then, when not busy breathing fire
+  if (nextGrowl === Infinity) nextGrowl = t + 8;
+  if (t > nextGrowl && !breathing) { growl(); nextGrowl = t + 15 + Math.random() * 20; }
+  // breath: roaring noise with a random flicker in volume and pitch (just a layer under the recording, if present)
+  set(sfx.breath.g.gain, breathing ? (0.45 + Math.random() * 0.25) * (clips.fire ? 0.3 : 1) : 0);
+  set(sfx.breath.f.frequency, 700 + Math.random() * 700, 0.02);
+  // burning crackle: louder the more fires there are near the dragon
+  let near = 0;
+  for (const b of burning) if (b.t < T.burnTime) near += 1 / (1 + Math.hypot(b.x - dragon.position.x, b.z - dragon.position.z) / 30);
+  set(sfx.burn.g.gain, Math.min(0.6, near * 0.25) * (0.5 + Math.random() * 0.9), 0.02);
+  // wind: rises with speed and when diving
+  const flying = mode !== 'walk';
+  set(sfx.wind.g.gain, flying ? 0.04 + speed * 0.2 + (climb < 0 ? 0.12 : 0) : 0.02 + T.windStrength * 0.08, 0.3);
+  set(sfx.wind.f.frequency, 200 + speed * 700, 0.3);
+  set(sfx.rain.g.gain, raining() ? 0.13 : 0, 0.5);
+  // wing whoosh on each downstroke (not while gliding)
+  const s = Math.sin(phase);
+  if (!clips.flap && prevFlap > 0 && s <= 0 && amp > 0.3) burst('bandpass', 350, 1.2, 0.3, 0.06, 0.25);
+  prevFlap = s;
+}
+
+// ---------- input ----------
+const keys = {};
+let mode = 'fly'; // 'fly' | 'landing' | 'walk'
+let takeoffTimer = 0, landStall = 0;
+function toggleLand() {
+  if (mode === 'fly') { mode = 'landing'; landStall = 0; banner('Landing…', 1.2); }
+  else if (mode === 'walk') { mode = 'fly'; takeoffTimer = 1.4; speed = 0.45; }
+}
+const controlsEl = document.getElementById('controls');
+// ---------- game state: title (flyover) -> play <-> pause ----------
+let state = 'title';
+const menuEl = document.getElementById('menu'), titleCard = document.getElementById('titleCard'), pauseCard = document.getElementById('pauseCard');
+document.body.classList.add('title'); dragon.visible = false;
+document.getElementById('titleBest').textContent = best > 0 ? `Best score: ${best.toLocaleString()}` : '';
+function setState(s) {
+  state = s;
+  document.body.classList.toggle('title', s === 'title');
+  dragon.visible = s !== 'title'; // the dragon arrives when you press Play
+  menuEl.classList.toggle('hide', s === 'play');
+  titleCard.hidden = s !== 'title'; pauseCard.hidden = s !== 'pause';
+  for (const k in keys) keys[k] = false; mouseFire = orbiting = false; // nothing held carries across
+  if (s === 'play') initAudio();
+  else { // silence everything while paused (updateAudio brings it back on resume)
+    if (sfx) sfx.master.gain.setTargetAtTime(0, ac.currentTime, 0.05);
+    for (const c of Object.values(clips)) c.pause();
+  }
+}
+const togglePause = () => { if (state === 'play') setState('pause'); else if (state === 'pause') setState('play'); };
+document.getElementById('playBtn').addEventListener('click', () => setState('play'));
+document.getElementById('resumeBtn').addEventListener('click', () => setState('play'));
+document.getElementById('controlsBtn').addEventListener('click', () => controlsEl.classList.toggle('show'));
+document.getElementById('restartBtn').addEventListener('click', () => location.reload());
+menuEl.addEventListener('click', () => setTimeout(() => document.activeElement?.blur())); // keep the keyboard for the game
+addEventListener('keydown', e => {
+  if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
+  if (e.repeat) return;
+  if (e.code === 'KeyT') document.getElementById('tune').toggleAttribute('open');
+  if (e.code === 'KeyH') controlsEl.classList.toggle('show');
+  if (e.code === 'KeyP' || e.code === 'Escape') { togglePause(); return; }
+  if (state === 'title' && (e.code === 'Enter' || e.code === 'Space')) { setState('play'); return; }
+  if (state === 'pause' && e.code === 'Enter') { setState('play'); return; }
+  if (state !== 'play') return; // the game ignores keys while on the title screen or paused
+  keys[e.code] = true; initAudio();
+  if (e.code === 'KeyR') roar();
+  if (e.code === 'KeyG') growl();
+  if (e.code === 'KeyM') muted = !muted;
+  if (e.code === 'KeyN') setOpt('night', !opts.night);
+  if (e.code === 'KeyK') setOpt('rain', !opts.rain);
+  if (e.code === 'KeyL') toggleLand();
+});
+addEventListener('keyup', e => keys[e.code] = false);
+const held = (...codes) => codes.some(c => keys[c]) ? 1 : 0;
+// mouse: hold left button to breathe fire (the head aims at the cursor); drag with the right button to look around
+const mouseNdc = new THREE.Vector2(), raycaster = new THREE.Raycaster(), ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+const aim = new THREE.Vector3();
+let mouseFire = false, orbiting = false, headYaw = 0, headPitch = 0, orbitYaw = 0, orbitPitch = 0;
+renderer.domElement.style.cursor = 'crosshair';
+addEventListener('pointermove', e => {
+  mouseNdc.set(e.clientX / innerWidth * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
+  if (orbiting) {
+    orbitYaw = Math.max(-Math.PI, Math.min(Math.PI, orbitYaw - e.movementX * 0.006));
+    orbitPitch = Math.max(-0.3, Math.min(1.2, orbitPitch + e.movementY * 0.004));
+  }
+});
+addEventListener('pointerdown', e => {
+  initAudio();
+  if (state !== 'play' || e.target.closest?.('#tune, #controls, #menu')) return; // menus and panels: no fire, no camera swing
+  if (e.button === 0) mouseFire = true;
+  if (e.button === 2) orbiting = true;
+});
+addEventListener('pointerup', e => { if (e.button === 0) mouseFire = false; if (e.button === 2) orbiting = false; });
+addEventListener('contextmenu', e => e.preventDefault());
+addEventListener('blur', () => { mouseFire = orbiting = false; for (const k in keys) keys[k] = false; if (state === 'play') setState('pause'); }); // no stuck keys; pause when you switch away
+
+// gamepad (standard mapping): read once per frame; buttons act on the press, not while held
+let padPrev = [];
+function readPad() {
+  const p = [...(navigator.getGamepads?.() || [])].find(Boolean);
+  if (!p) return null;
+  const dz = v => Math.abs(v) < 0.15 ? 0 : v; // dead zone
+  const down = i => !!p.buttons[i]?.pressed, val = i => p.buttons[i]?.value || 0, pressed = i => down(i) && !padPrev[i];
+  const pad = { lx: dz(p.axes[0] || 0), ly: dz(p.axes[1] || 0), rx: dz(p.axes[2] || 0), ry: dz(p.axes[3] || 0),
+    fire: val(7) > 0.3, boost: down(4) || down(5) || val(6) > 0.3 };
+  if (state !== 'play') { // menus: A or Menu starts / resumes
+    if (pressed(0) || pressed(9)) setState('play');
+    padPrev = p.buttons.map(b => b.pressed);
+    return null;
+  }
+  if (p.buttons.some((b, i) => b.pressed && !padPrev[i])) initAudio();
+  if (pressed(0)) roar();
+  if (pressed(1)) growl();
+  if (pressed(3)) toggleLand();
+  if (pressed(2)) setOpt('rain', !opts.rain);
+  if (pressed(8)) setOpt('night', !opts.night);
+  if (pressed(9)) setState('pause');
+  padPrev = p.buttons.map(b => b.pressed);
+  return pad;
+}
+
+// ---------- castle defenders, arrows, townspeople (updated each frame) ----------
+const breathPts = []; // where the dragon's fire is this frame, for archers and people to react to
+function shoot(from, spd, err, big) {
+  const a = arrows.find(x => x.life <= 0); if (!a) return;
+  const dp = dragon.position, lead = from.distanceTo(dp) / spd;
+  // aim where the dragon will be (vel is per 60fps frame), plus some human error so most arrows miss
+  const target = new THREE.Vector3().copy(vel).multiplyScalar(60 * lead).add(dp)
+    .add(new THREE.Vector3((Math.random() - 0.5) * 2 * err, (Math.random() - 0.5) * err, (Math.random() - 0.5) * 2 * err));
+  const tFlight = target.distanceTo(from) / spd;
+  a.mesh.position.copy(from);
+  a.vel.copy(target).sub(from).divideScalar(tFlight); a.vel.y += 0.5 * GRAVITY * tFlight; // lob up to cancel the drop
+  a.life = 6; a.stuck = false; a.big = big; a.mesh.scale.setScalar(big ? 2.4 : 1); a.mesh.visible = true;
+}
+function updateArrows(dtS) {
+  for (const a of arrows) {
+    if (a.life <= 0) continue;
+    if ((a.life -= dtS) <= 0) { a.mesh.visible = false; continue; }
+    if (a.stuck) continue;
+    a.vel.y -= GRAVITY * dtS;
+    const p = a.mesh.position; p.addScaledVector(a.vel, dtS);
+    a.mesh.lookAt(arrowTmp.copy(p).add(a.vel));
+    if (p.distanceTo(dragon.position) < (a.big ? 3 : 2.4)) { // glances off the scales: harmless
+      for (let k = 0; k < 6; k++) spawn('spark', p.x, p.y, p.z, (Math.random() - 0.5) * 0.6, Math.random() * 0.5, (Math.random() - 0.5) * 0.6, 0.3, 0.05);
+      soundGlance(); a.life = 0; a.mesh.visible = false; continue;
+    }
+    if (p.y <= 0.15) { p.y = 0.15; a.stuck = true; a.life = Math.min(a.life, 5); } // stuck in the ground for a bit
+  }
+}
+function updateArchers(dtS) {
+  const dp = dragon.position, inRange = Math.hypot(dp.x - CX, dp.z - CZ) < 170;
+  for (const a of archers) {
+    a.mesh.rotation.y = Math.atan2(dp.x - a.x, dp.z - a.z);
+    // fire coming their way: duck behind the battlements for a few seconds
+    if (a.duck <= 0) for (const q of breathPts) if (Math.abs(q.x - a.x) < 9 && Math.abs(q.z - a.z) < 9 && Math.abs(q.y - a.y) < 9) {
+      a.duck = 5 + Math.random() * 4; missionEvent('duck'); break;
+    }
+    if (a.duck > 0) a.duck -= dtS;
+    a.down += ((a.duck > 0 ? 1 : 0) - a.down) * Math.min(1, dtS * 8);
+    a.mesh.position.y = a.y - a.down * 1.9;
+    if (a.duck <= 0 && inRange && (a.cool -= dtS) <= 0) {
+      a.cool = 1.5 + Math.random() * 2.5;
+      shoot(arrowTmp.set(a.x, a.y + 1.6, a.z), 60, 7, false); soundBow(arrowTmp);
+    }
+  }
+  // ballista: turns to track the dragon, fires a heavy bolt every few seconds
+  ballista.rotation.y = Math.atan2(dp.x - ballista.position.x, dp.z - ballista.position.z);
+  if (inRange && (ballistaState.cool -= dtS) <= 0) {
+    ballistaState.cool = 4 + Math.random() * 2;
+    shoot(arrowTmp.copy(ballista.position).add(UP.clone().multiplyScalar(1.4)), 95, 4, true); soundBallista(arrowTmp);
+  }
+}
+let frameNo = 0, roarShake = 0;
+// a roar sends everyone nearby running and the archers diving for cover; reaches less far from high up
+function roarScare() {
+  const dp = dragon.position, reach = dp.y < 30 ? 75 : 40;
+  for (const p of people) {
+    const px = p.axis === 'x' ? CX + p.along : CX + p.line + p.lat, pz = p.axis === 'x' ? CZ + p.line + p.lat : CZ + p.along;
+    if (Math.hypot(px - dp.x, pz - dp.z) > reach) continue;
+    if (p.panic <= 0) missionEvent('scatter');
+    p.panic = 4 + Math.random() * 2;
+    p.dir = p.along >= (p.axis === 'x' ? dp.x - CX : dp.z - CZ) ? 1 : -1; // away from the dragon
+  }
+  for (const a of archers) if (a.duck <= 0 && Math.hypot(a.x - dp.x, a.z - dp.z) < reach + 40) {
+    a.duck = 4 + Math.random() * 3; missionEvent('duck');
+  }
+  roarShake = 0.9;
+}
+// the street a house fronts onto, as a place to stand: { axis, line, along } in the townsfolk's street coordinates
+function frontOf(b) {
+  const rx = b.x - CX, rz = b.z - CZ;
+  const nearest = v => GRID.reduce((a, g) => Math.abs(g - v) < Math.abs(a - v) ? g : a);
+  const gx = nearest(rx), gz = nearest(rz);
+  return Math.abs(gx - rx) < Math.abs(gz - rz) ? { axis: 'z', line: gx, along: rz } : { axis: 'x', line: gz, along: rx };
+}
+// which way to walk to reach a goal on the street grid: along this street, maybe turning at a crossing first
+function route(p, g) {
+  if (p.axis === g.axis && p.line === g.line) return { to: g.along };
+  if (p.axis !== g.axis) return { to: g.line, turn: g.line };               // walk to the crossing street, turn onto it
+  const c = GRID.filter(v => v !== 0).reduce((a, v) => Math.abs(v - g.along) < Math.abs(a - g.along) ? v : a);
+  return { to: c, turn: c };                                                // parallel street: cut across nearest the goal
+}
+const turnOnto = (p, line) => {
+  const old = p.line; p.line = line; p.along = old + p.lat; p.axis = p.axis === 'x' ? 'z' : 'x';
+  p.lat = (Math.random() < 0.5 ? -1 : 1) * (halfWidth(line) - 0.7);
+};
+function updatePeople(dtS) {
+  const dp = dragon.position;
+  for (let i = 0; i < PEOPLE; i++) {
+    const p = people[i];
+    const px = p.axis === 'x' ? CX + p.along : CX + p.line + p.lat, pz = p.axis === 'x' ? CZ + p.line + p.lat : CZ + p.along;
+    // a firefighter drops a house once it's black (or saved), or if they can't get there in time
+    if (p.target && (!savable(p.target) || (p.ffTime += dtS) > 20)) { p.target = null; p.fighting = false; }
+    // brave folk look (in turns) for a fire they could still put out, nearby
+    const brave = p.braveRoll < T.bravery / 100;
+    if (brave && !p.target && p.panic <= 0 && (i + frameNo) % 10 === 0) {
+      let bestD = 90;
+      for (const b of burning) if (savable(b)) { const d = Math.hypot(b.x - px, b.z - pz); if (d < bestD) { bestD = d; p.target = b; } }
+      if (p.target) { p.goal = frontOf(p.target); p.ffTime = 0; }
+    }
+    // danger: the dragon close and low, its fire, or (for everyone not fighting it) a burning building nearby
+    let tx = 0, tz = 0, found = false;
+    if (dp.y < 22 && Math.hypot(dp.x - px, dp.z - pz) < 28) { tx = dp.x; tz = dp.z; found = true; }
+    if (!found) for (const q of breathPts) if (q.y < 15 && Math.abs(q.x - px) < 14 && Math.abs(q.z - pz) < 14) { tx = q.x; tz = q.z; found = true; break; }
+    if (!found && !p.target && (i + frameNo) % 6 === 0) // checked in turns: there can be hundreds of fires
+      for (const b of burning) if (b.t < T.burnTime && Math.abs(b.x - px) < 18 && Math.abs(b.z - pz) < 18) { tx = b.x; tz = b.z; found = true; break; }
+    if (found) {
+      if (p.panic <= 0) missionEvent('scatter'); // counts each time a calm person starts running
+      p.panic = 3 + Math.random() * 2; p.target = null; p.fighting = false;
+      p.dir = p.along >= (p.axis === 'x' ? tx - CX : tz - CZ) ? 1 : -1; // run away along the street
+    }
+    const running = p.panic > 0; if (running) p.panic -= dtS;
+    const prev = p.along;
+    let heading = null;
+    if (p.target && !running) {
+      // firefighter: hurry along the streets to the burning house, then stand and throw water
+      const r = route(p, p.goal), sp = 8 * dtS, gap = r.to - p.along;
+      p.fighting = !r.turn && Math.abs(gap) < 1.2;
+      if (!p.fighting) {
+        p.dir = Math.sign(gap) || 1; p.along += Math.max(-sp, Math.min(sp, gap));
+        if (r.turn !== undefined && Math.abs(r.to - p.along) < 0.05) turnOnto(p, r.turn);
+      } else {
+        const b = p.target;
+        heading = Math.atan2(b.x - px, b.z - pz);
+        b.water += dtS;
+        if (Math.random() < 6 * dtS) { // a splash, aimed to arc onto the house (~36 frames in the air)
+          const F = 36, hx = b.x + (Math.random() - 0.5) * b.hw * 1.6, hz = b.z + (Math.random() - 0.5) * b.hd * 1.6, hy = b.top * 0.6;
+          spawn('water', px, 1.7, pz, (hx - px) / F, (hy - 1.7) / F + 0.005 * F, (hz - pz) / F, 0.75, 0.025);
+        }
+        if (b.water >= T.waterNeeded) saveHouse(b);
+      }
+    } else {
+      p.fighting = false;
+      p.along += p.dir * (running ? 7 : p.walk) * dtS;
+    }
+    if (Math.abs(p.along) > EDGE) { p.along = Math.sign(p.along) * EDGE; p.dir *= -1; } // edge of town: turn back
+    if (p.line === 0 && Math.abs(p.along) < 54) { p.along = Math.sign(prev || 1) * 54; p.dir = Math.sign(prev || 1); } // not through the castle
+    // now and then turn down a side street at a crossroads (just strolling)
+    if (!running && !p.target) for (const g of STREETS) if ((prev - g) * (p.along - g) < 0 && Math.random() < 0.3 && !(g === 0 && Math.abs(p.line) < 54)) {
+      turnOnto(p, g); p.dir = Math.random() < 0.5 ? 1 : -1;
+      break;
+    }
+    const hurrying = running || (p.target && !p.fighting);
+    p.step += dtS * (hurrying ? 14 : p.fighting ? 10 : 7);
+    const x = p.axis === 'x' ? CX + p.along : CX + p.line + p.lat, z = p.axis === 'x' ? CZ + p.line + p.lat : CZ + p.along;
+    personPos.set(x, Math.abs(Math.sin(p.step)) * (hurrying ? 0.35 : 0.12), z);
+    personQuat.setFromAxisAngle(UP, heading ?? (p.axis === 'x' ? p.dir * Math.PI / 2 : (p.dir > 0 ? 0 : Math.PI)));
+    personMatrix.compose(personPos, personQuat, ONE);
+    peopleBody.setMatrixAt(i, personMatrix); peopleHead.setMatrixAt(i, personMatrix);
+  }
+  peopleBody.instanceMatrix.needsUpdate = peopleHead.instanceMatrix.needsUpdate = true;
+}
+peopleBody.frustumCulled = peopleHead.frustumCulled = false; // instances spread over the whole town
+
+// ---------- main loop ----------
+let yaw = 0, pitch = 0, roll = 0, speed = 0.45, phase = 0, amp = 0.7, walkPhase = 0, bobY = 0;
+let heat = 0; // 0..1: builds up the longer fire is held (T.heatTime s to full), drops fast on release
+let timeScale = 1, slowmoT = 0, wasFull = false;
+const GROUND_Y = 1.3;
+const vel = new THREE.Vector3(), camTarget = new THREE.Vector3(), look = new THREE.Vector3();
+const clock = new THREE.Clock();
+camera.position.set(0, 60, -12);
+const clamp1 = v => Math.max(-1, Math.min(1, v));
+
+function loop() {
+  const realDt = Math.min(clock.getDelta(), 0.05), realF = realDt * 60, t = clock.elapsedTime;
+  if (state !== 'play') {
+    readPad(); // so a gamepad can start / resume
+    if (state === 'title') { // slow circling flyover of the town, with townsfolk going about their day
+      updateWeather(realF); updatePeople(realDt); updateHud(realDt);
+      camera.position.set(CX + Math.cos(t * 0.06) * 230, 95, CZ + Math.sin(t * 0.06) * 230);
+      camera.lookAt(CX, 10, CZ);
+      sun.target.position.set(CX, 0, CZ); sun.position.set(CX, 0, CZ).addScaledVector(lightDir, 200);
+      sunDisc.position.copy(camera.position).addScaledVector(lightDir, 900); stars.position.copy(camera.position);
+    }
+    composer.render(); // paused: the world stays frozen as it was
+    requestAnimationFrame(loop);
+    return;
+  }
+  // slow-mo: a moment of drama when a blast first reaches full heat
+  if (opts.slowmo && heat >= 1 && !wasFull) slowmoT = 1.2;
+  wasFull = heat >= 1; slowmoT -= realDt;
+  timeScale += ((slowmoT > 0 ? 0.3 : 1) - timeScale) * Math.min(1, realDt * 6);
+  const dt = realDt * timeScale, f = dt * 60; // f: 1 at 60fps (game time)
+  frameNo++;
+  const pad = readPad();
+  const turn = clamp1(held('ArrowLeft', 'KeyA') - held('ArrowRight', 'KeyD') - (pad?.lx || 0));
+  const boost = held('ShiftLeft', 'ShiftRight') || pad?.boost ? 1 : 0;
+  let climb = 0;
+
+  if (mode === 'walk') {
+    dragon.position.y -= bobY; // take off last frame's step bob before moving
+    const fwd = clamp1(held('ArrowUp', 'KeyW') - held('ArrowDown', 'KeyS') - (pad?.ly || 0));
+    yaw += turn * 0.04 * f;
+    const sp = (boost ? 0.32 : 0.17) * fwd;
+    dragon.position.x += Math.sin(yaw) * sp * f; dragon.position.z += Math.cos(yaw) * sp * f;
+    dragon.position.y += (GROUND_Y - dragon.position.y) * Math.min(1, 0.2 * f); // settle onto the ground (or a roof)
+    collide(dragon.position, 1.6);
+    vel.set(Math.sin(yaw) * sp, 0, Math.cos(yaw) * sp);
+    walkPhase += Math.abs(sp) * 1.6 * f; speed = 0; amp += -amp * Math.min(1, 0.2 * f);
+    pitch += (-0.06 - pitch) * Math.min(1, 0.2 * f); roll = Math.sin(walkPhase) * 0.05 * Math.min(1, Math.abs(fwd) * 2);
+    bobY = Math.abs(Math.sin(walkPhase)) * 0.12 * Math.abs(fwd); dragon.position.y += bobY;
+    // wings folded back along the body, legs striding
+    for (const { pivot, side } of wings) {
+      pivot.rotation.y += (side * 1.3 - pivot.rotation.y) * Math.min(1, 0.15 * f);
+      pivot.rotation.z += (side * -0.55 - pivot.rotation.z) * Math.min(1, 0.15 * f);
+    }
+    for (const { hip, s } of legs) hip.rotation.x = 0.15 + Math.sin(walkPhase + (s > 0 ? 0 : Math.PI)) * 0.55 * Math.min(1, Math.abs(fwd) * 2);
+  } else {
+    bobY = 0;
+    climb = clamp1(held('ArrowDown', 'KeyS') - held('ArrowUp', 'KeyW') + (pad?.ly || 0)); // flight-sim: up = dive
+    if (mode === 'landing') climb = -1;
+    if (takeoffTimer > 0) { takeoffTimer -= dt; climb = 1; }
+    speed += ((mode === 'landing' ? 0.25 : boost ? 0.9 : 0.45) - speed) * 0.05 * f;
+    yaw += turn * 0.035 * f;
+    roll += (-turn * 0.6 - roll) * 0.08 * f;    // bank into turns
+    pitch += (-climb * 0.35 - pitch) * 0.08 * f; // nose up when climbing
+    vel.set(Math.sin(yaw) * speed, climb * (mode === 'landing' ? 0.45 : speed * 0.6), Math.cos(yaw) * speed);
+    const yBefore = dragon.position.y;
+    dragon.position.addScaledVector(vel, f);
+    dragon.position.y = Math.max(2, Math.min(140, dragon.position.y));
+    collide(dragon.position, 2); // shortcut: one sphere at the body, so head/tail/wings can still clip a little
+    // landing ends on the ground, or on a roof if one is in the way
+    if (mode === 'landing') {
+      landStall = yBefore - dragon.position.y < 0.05 ? landStall + dt : 0;
+      if (dragon.position.y <= 3.2 || landStall > 0.4) { mode = 'walk'; banner('Landed — L to take off', 1.8); }
+    }
+    amp += ((climb < 0 ? 0.12 : 0.7) - amp) * 0.05 * f;
+    phase += (0.1 + (climb > 0 ? 0.06 : 0) + boost * 0.05) * f;
+    for (const { pivot, side } of wings) {
+      pivot.rotation.y += -pivot.rotation.y * Math.min(1, 0.15 * f); // unfold
+      pivot.rotation.z = side * (0.1 + Math.sin(phase) * amp);
+    }
+    for (const { hip } of legs) hip.rotation.x += (1.0 - hip.rotation.x) * Math.min(1, 0.1 * f); // tuck
+  }
+  dragon.rotation.set(pitch, yaw, roll);
+
+  tail.forEach((seg, i) => {
+    const n = i + 1;
+    seg.position.set(Math.sin(t * 3 - n * 0.45) * n * 0.02 + roll * n * 0.05,
+      -0.1 - n * 0.025 + pitch * n * 0.06, -1.3 - n * 0.36);
+  });
+  head.position.y = 1.75 + Math.sin(t * 2) * 0.05;
+
+  // head aim: toward the mouse while mouse-firing, or the right stick while the gamepad fires (clamped so the neck doesn't twist)
+  let wantYaw = 0, wantPitch = ac && ac.currentTime < roarUntil ? -0.5 : 0; // head tips up to roar
+  if (mouseFire) {
+    raycaster.setFromCamera(mouseNdc, camera);
+    const hit = raycaster.ray.intersectPlane(ground, aim);
+    if (!hit || hit.distanceTo(camera.position) > 250) raycaster.ray.at(120, aim); // aiming at sky
+    dragon.worldToLocal(aim).sub(head.position);
+    wantYaw = Math.max(-1, Math.min(1, Math.atan2(aim.x, aim.z)));
+    wantPitch = Math.max(-0.5, Math.min(1.1, Math.atan2(-aim.y, Math.hypot(aim.x, aim.z))));
+  } else if (pad?.fire && (pad.rx || pad.ry)) {
+    wantYaw = -pad.rx; wantPitch = Math.max(-0.5, Math.min(1.1, pad.ry * 1.1));
+  }
+  headYaw += (wantYaw - headYaw) * Math.min(1, 0.2 * f);
+  headPitch += (wantPitch - headPitch) * Math.min(1, 0.2 * f);
+  head.rotation.set(headPitch, headYaw, 0);
+
+  // fire
+  const breathing = keys.Space || mouseFire || !!pad?.fire;
+  updateAudio(breathing, climb);
+  heat = breathing ? Math.min(1, heat + dt / T.heatTime) : Math.max(0, heat - dt * 2);
+  // belly and throat glow like a furnace: quick to light, slower to cool, brighter with heat,
+  // with pulses running up the neck toward the mouth
+  throatGlow += ((breathing ? 0.5 + heat * 1.3 : 0) - throatGlow) * Math.min(1, (breathing ? 0.25 : 0.06) * f);
+  M.belly.emissiveIntensity = throatGlow * (0.9 + Math.sin(t * 11) * 0.15 + Math.random() * 0.15);
+  neckMats.forEach((m, i) => { m.emissiveIntensity = throatGlow * (0.6 + 0.4 * Math.sin(t * 16 - i * 1.1)) * (0.7 + i * 0.08); });
+  mouthLight.intensity += ((breathing ? 400 * (1 + heat * 1.5) * (0.7 + Math.random() * 0.6) : 0) - mouthLight.intensity) * 0.3;
+  if (breathing) {
+    mouth.getWorldPosition(mouthPos); mouth.getWorldDirection(mouthDir);
+    mouthLight.position.copy(mouthPos).addScaledVector(mouthDir, 6 + heat * 8);
+    // more heat: more flames, faster (longer reach), a wider cone, bigger puffs and a wider burn footprint
+    const count = Math.round(5 + heat * T.flames), spread = 0.12 + heat * T.spread;
+    for (let i = 0; i < count; i++) {
+      const sp = (0.7 + Math.random() * 0.3) * (1 + heat * T.reach), j = () => (Math.random() - 0.5) * spread;
+      spawn('breath', mouthPos.x, mouthPos.y, mouthPos.z,
+        mouthDir.x * sp + vel.x + j(), mouthDir.y * sp + vel.y + j(), mouthDir.z * sp + vel.z + j(),
+        1 + heat * T.size, 0.03 * (1 - heat * 0.3)).reach = heat * T.burnRadius;
+    }
+  }
+  updateWeather(f);
+  updateBurning(dt, f);
+  breathPts.length = 0;
+  for (const p of flames) {
+    if (p.life <= 0) continue;
+    p.life -= p.decay * f;
+    if (p.life <= 0) { p.s.visible = false; continue; }
+    const pos = p.s.position, mat = p.s.material;
+    pos.addScaledVector(p.vel, f);
+    if (p.kind === 'smoke' || p.kind === 'steam') { // rises, drifts with the wind, spreads into a hanging pall
+      p.vel.x += (wind.x * 0.3 - p.vel.x) * 0.01 * f; p.vel.z += (wind.z * 0.3 - p.vel.z) * 0.01 * f;
+      p.s.scale.setScalar(p.size * (1 + (1 - p.life) * 7));
+      if (p.kind === 'steam') mat.color.setRGB(0.85, 0.87, 0.9); else mat.color.setRGB(0.22, 0.21, 0.2);
+      mat.opacity = p.life * 0.45;
+      continue;
+    }
+    if (p.kind === 'water') { // thrown by firefighters: a falling arc of blue droplets
+      p.vel.y -= 0.01 * f; p.s.scale.setScalar(p.size);
+      mat.color.setRGB(0.6, 0.85, 1.6); mat.opacity = Math.min(1, p.life * 2);
+      if (pos.y < 0) p.life = 0;
+      continue;
+    }
+    if (p.kind === 'coal') { // glowing embers on the ground, slowly pulsing
+      p.s.scale.setScalar(p.size);
+      mat.color.setHSL(0.03, 1, 0.45).multiplyScalar(1.6 + Math.sin(p.life * 40 + p.size * 9) * 0.8); mat.opacity = Math.min(1, p.life * 3);
+      continue;
+    }
+    p.vel.multiplyScalar(0.95); p.vel.y += 0.004 * f;
+    p.vel.x += wind.x * 0.003 * f; p.vel.z += wind.z * 0.003 * f; // flames lean with the wind
+    p.s.scale.setScalar(p.size * (0.3 + (1 - p.life) * 2.8));
+    // colours above 1 are "brighter than white", which is what the bloom picks up
+    if (p.kind === 'ember') mat.color.setHSL(0.07, 1, 0.6).multiplyScalar(4);
+    else if (p.kind === 'spark') mat.color.setHSL(0.12, 1, 0.75).multiplyScalar(4);
+    else if (p.kind === 'breath') { // dimmer per puff as heat rises, since there are many more overlapping
+      mat.color.setHSL(p.life * 0.13, 1, 0.4 + p.life * 0.15).multiplyScalar(2.2 - heat * 1.1);
+      mat.opacity = p.life * (0.9 - heat * 0.45);
+    }
+    else mat.color.setHSL(p.life * 0.15, 1, 0.45 + p.life * 0.15).multiplyScalar(2.5); // yellow -> red
+    if (p.kind !== 'breath') mat.opacity = p.life;
+    if (p.kind === 'breath') {
+      breathPts.push(pos);
+      // fire hitting the ground splashes outward across it instead of vanishing underground
+      if (pos.y < 0.5) { pos.y = 0.5; p.vel.y = Math.abs(p.vel.y) * 0.15; p.vel.x *= 1.3; p.vel.z *= 1.3; }
+      // dragon fire sets houses and trees alight; hotter fire catches things a little further off
+      const r = p.reach || 0;
+      if (pos.y < 17) for (const b of solids) // nothing flammable is taller than this
+        if (b.obj && !b.burnt && pos.y < b.top + r && Math.abs(pos.x - b.x) < b.hw + r && Math.abs(pos.z - b.z) < b.hd + r) { ignite(b); break; }
+    }
+  }
+  updateArchers(dt);
+  updateArrows(dt);
+  updatePeople(dt);
+  updateMissions(dt);
+  updateShowers(dt);
+  updateHud(realDt);
+
+  // chase camera behind and above; right-drag or the right stick swings it round, and it eases back on release
+  const padLook = pad && !pad.fire && (pad.rx || pad.ry);
+  if (padLook) {
+    orbitYaw = Math.max(-Math.PI, Math.min(Math.PI, orbitYaw - pad.rx * 0.04 * realF));
+    orbitPitch = Math.max(-0.3, Math.min(1.2, orbitPitch + pad.ry * 0.03 * realF));
+  } else if (!orbiting) { const k = Math.pow(0.93, realF); orbitYaw *= k; orbitPitch *= k; }
+  const dist = mode === 'walk' ? 9 : 11, baseH = mode === 'walk' ? 3.2 : 3.5, ang = yaw + orbitYaw;
+  const horiz = dist * Math.cos(orbitPitch * 0.9), h = baseH + Math.sin(orbitPitch * 0.9) * dist;
+  camTarget.set(-Math.sin(ang) * horiz, h, -Math.cos(ang) * horiz).add(dragon.position);
+  camera.position.lerp(camTarget, 1 - Math.pow(0.92, realF));
+  camera.position.y = Math.max(0.8, camera.position.y);
+  const ahead = 4 * Math.max(0, 1 - Math.abs(orbitYaw)); // look past the dragon normally, at it when swung round
+  look.set(Math.sin(yaw) * ahead, 1, Math.cos(yaw) * ahead).add(dragon.position);
+  camera.lookAt(look);
+  if (heat > 0.5) camera.position.addScaledVector(new THREE.Vector3().randomDirection(), (heat - 0.5) * T.rumble); // rumble at full blast
+  if (roarShake > 0) { roarShake -= realDt; camera.position.addScaledVector(new THREE.Vector3().randomDirection(), roarShake * 0.25); } // roar rumble
+
+  // shadow box, sun/moon disc and stars follow along
+  sun.target.position.copy(dragon.position);
+  sun.position.copy(dragon.position).addScaledVector(lightDir, 200);
+  sunDisc.position.copy(camera.position).addScaledVector(lightDir, 900);
+  stars.position.copy(camera.position);
+
+  composer.render();
+  requestAnimationFrame(loop);
+}
+loop();
+</script>
