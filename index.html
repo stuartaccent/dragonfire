@@ -53,7 +53,6 @@
   <label class="chk"><input type="checkbox" id="optNight"> 🌙 Night (N)</label>
   <label class="chk"><input type="checkbox" id="optRain"> 🌧 Rain (K)</label>
   <label class="chk"><input type="checkbox" id="optShowers"> 🌦 Rain showers on a timer</label>
-  <label class="chk"><input type="checkbox" id="optSlowmo"> 🎬 Slow-mo on full-heat blast</label>
   <div id="sliders"></div><button id="tuneReset" type="button">Reset sliders to defaults</button>
   <button id="bestReset" type="button">Reset best score</button></details>
 <div id="controls"><h3>Controls</h3><table>
@@ -555,7 +554,7 @@ const TUNING = [
   ['burnTime',     'Building burn time (s)',       60,  300,   1,      60],
   ['spreadChance', 'Fire spread chance',           0,   0.01,  0.0001, 0.0003],
   ['#', 'Townsfolk'],
-  ['bravery',      'Firefighters (% of townsfolk)', 0,  100,   5,      25],
+  ['bravery',      'Firefighters (% of townsfolk)', 0,  100,   5,      50],
   ['waterNeeded',  'Water to save a house',         0.5, 15,   0.5,    3],
 ];
 const SLIDERS = TUNING.filter(e => e[0] !== '#');
@@ -584,10 +583,10 @@ document.getElementById('tuneReset').addEventListener('click', () => {
   saveTuning();
 });
 
-// world toggles (night / rain / slow-mo), also remembered in this browser
-const opts = { night: false, rain: false, showers: false, slowmo: true };
+// world toggles (night / rain / showers), also remembered in this browser
+const opts = { night: true, rain: false, showers: false };
 try { const s = JSON.parse(localStorage.getItem('dragonOpts') || '{}'); for (const k in opts) if (typeof s[k] === 'boolean') opts[k] = s[k]; } catch {}
-const optBoxes = { night: 'optNight', rain: 'optRain', showers: 'optShowers', slowmo: 'optSlowmo' };
+const optBoxes = { night: 'optNight', rain: 'optRain', showers: 'optShowers' };
 // timed showers: dry for T.showerEvery s, then rain for T.showerLength s, repeating
 let showerOn = false, showerT = 0;
 const raining = () => opts.rain || showerOn;
@@ -1230,7 +1229,6 @@ peopleBody.frustumCulled = peopleHead.frustumCulled = false; // instances spread
 // ---------- main loop ----------
 let yaw = 0, pitch = 0, roll = 0, speed = 0.45, phase = 0, amp = 0.7, walkPhase = 0, bobY = 0;
 let heat = 0; // 0..1: builds up the longer fire is held (T.heatTime s to full), drops fast on release
-let timeScale = 1, slowmoT = 0, wasFull = false;
 const GROUND_Y = 1.3;
 const vel = new THREE.Vector3(), camTarget = new THREE.Vector3(), look = new THREE.Vector3();
 const clock = new THREE.Clock();
@@ -1252,11 +1250,7 @@ function loop() {
     requestAnimationFrame(loop);
     return;
   }
-  // slow-mo: a moment of drama when a blast first reaches full heat
-  if (opts.slowmo && heat >= 1 && !wasFull) slowmoT = 1.2;
-  wasFull = heat >= 1; slowmoT -= realDt;
-  timeScale += ((slowmoT > 0 ? 0.3 : 1) - timeScale) * Math.min(1, realDt * 6);
-  const dt = realDt * timeScale, f = dt * 60; // f: 1 at 60fps (game time)
+  const dt = realDt, f = dt * 60; // f: 1 at 60fps
   frameNo++;
   const pad = readPad();
   const turn = clamp1(held('ArrowLeft', 'KeyA') - held('ArrowRight', 'KeyD') - (pad?.lx || 0));
