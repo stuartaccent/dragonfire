@@ -538,13 +538,20 @@ const sheepMesh = new THREE.InstancedMesh(mergeGeometries([
   ...[[-0.35, 0.5], [0.35, 0.5], [-0.35, -0.5], [0.35, -0.5]].map(legGeo),
 ]), townMat, SHEEP);
 sheepMesh.frustumCulled = false; scene.add(sheepMesh);
+const WHITE = new THREE.Color(1, 1, 1), sheepCol = new THREE.Color();
+for (let i = 0; i < SHEEP; i++) sheepMesh.setColorAt(i, WHITE); // per-sheep tint, so a burning one can char
 const FLOCKS = [[250, 25], [-250, -25], [25, -250], [-25, 250], [230, 230], [-230, -230]] // offsets from the castle
   .map(([x, z]) => ({ x: CX + x, z: CZ + z }));
 const sheep = Array.from({ length: SHEEP }, (_, i) => {
   const home = FLOCKS[i % FLOCKS.length];
-  return { home, x: home.x + (Math.random() - 0.5) * 20, z: home.z + (Math.random() - 0.5) * 20, heading: Math.random() * 6.3, panic: 0, gone: 0, step: 0 };
+  return { home, x: home.x + (Math.random() - 0.5) * 20, z: home.z + (Math.random() - 0.5) * 20, heading: Math.random() * 6.3, panic: 0, gone: 0, step: 0, burn: 0 };
 });
-const ZERO = new THREE.Vector3();
+const ZERO = new THREE.Vector3(), SHEEP_BURN = 4; // s a sheep runs about ablaze before it's roasted
+const hideSheep = (i, secs) => {
+  const s = sheep[i]; s.gone = secs; s.burn = 0;
+  personMatrix.compose(ZERO, personQuat.identity(), ZERO); sheepMesh.setMatrixAt(i, personMatrix);
+  sheepMesh.setColorAt(i, WHITE); sheepMesh.instanceColor.needsUpdate = true; // fresh fleece when it comes back
+};
 // shortcut: sheep ignore trees/solids (open fields only); add collide() if flocks move into the forest
 function updateSheep(dtS) {
   const dp = dragon.position;
@@ -556,15 +563,30 @@ function updateSheep(dtS) {
     }
     const d = Math.hypot(dp.x - s.x, dp.z - s.z);
     if (d < 3.5 && dp.y < 5) { // caught: shrink to nothing until it respawns
-      s.gone = 60; addScore(50); banner('🐑 Sheep snatched! +50', 1.5); if (ac) growl(); missionEvent('snatch');
-      personMatrix.compose(ZERO, personQuat.identity(), ZERO); sheepMesh.setMatrixAt(i, personMatrix);
-      continue;
+      addScore(50); banner('🐑 Sheep snatched! +50', 1.5); if (ac) growl(); missionEvent('snatch');
+      hideSheep(i, 60); continue;
     }
-    // bolt away from a low dragon or its fire
-    let fx = null, fz = null;
-    if (dp.y < 22 && d < 25) { fx = dp.x; fz = dp.z; }
-    else for (const q of breathPts) if (q.y < 15 && Math.abs(q.x - s.x) < 14 && Math.abs(q.z - s.z) < 14) { fx = q.x; fz = q.z; break; }
-    if (fx !== null) { s.panic = 3; s.heading = Math.atan2(s.x - fx, s.z - fz); }
+    if (s.burn > 0) { // ablaze: bolts about in a panic, blackening, trailing flames, then it's roasted
+      if ((s.burn -= dtS) <= 0) {
+        for (let k = 0; k < 10; k++) spawn('smoke', s.x + (Math.random() - 0.5), 1, s.z + (Math.random() - 0.5), wind.x * 0.1, 0.08 + Math.random() * 0.05, wind.z * 0.1, 1.2, 0.01);
+        hideSheep(i, 60); continue;
+      }
+      s.panic = 1; s.heading += (Math.random() - 0.5) * 8 * dtS;
+      if (Math.random() < 0.8 * dtS * 60) spawn('fire', s.x + (Math.random() - 0.5) * 0.8, 0.8 + Math.random() * 0.6, s.z + (Math.random() - 0.5) * 0.8, 0, 0.1, 0, 1, 0.04);
+      sheepMesh.setColorAt(i, sheepCol.copy(WHITE).lerp(charcoal, 1 - s.burn / SHEEP_BURN)); sheepMesh.instanceColor.needsUpdate = true;
+    } else {
+      // bolt away from a low dragon or its fire, and catch alight if the fire actually reaches it
+      let fx = null, fz = null;
+      if (dp.y < 22 && d < 25) { fx = dp.x; fz = dp.z; }
+      for (const q of breathPts) {
+        if (q.y > 15 || Math.abs(q.x - s.x) > 14 || Math.abs(q.z - s.z) > 14) continue;
+        fx ??= q.x; fz ??= q.z;
+        if (q.y < 2.5 && Math.abs(q.x - s.x) < 1.5 && Math.abs(q.z - s.z) < 1.5) {
+          s.burn = SHEEP_BURN; addScore(20); soundIgnite(d); break;
+        }
+      }
+      if (fx !== null) { s.panic = 3; s.heading = Math.atan2(s.x - fx, s.z - fz); }
+    }
     const running = s.panic > 0;
     if (running) s.panic -= dtS;
     else { // graze: amble about, drifting back toward the flock if strayed
