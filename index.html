@@ -26,8 +26,9 @@
     text-shadow:0 2px 12px #000c,0 0 24px #ff7a1a88;opacity:0;transition:opacity .4s;pointer-events:none;text-align:center;white-space:nowrap}
   #banner.show{opacity:1}
   #controls{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);background:#140c08e6;color:#f3e6d8;font:14px/1.5 system-ui,sans-serif;
-    padding:16px 22px;border-radius:10px;display:none;max-width:calc(100vw - 32px);box-sizing:border-box}
+    padding:16px 22px;border-radius:10px;display:none;max-width:calc(100vw - 32px);box-sizing:border-box;z-index:6} /* above the title/pause menu */
   #controls.show{display:block}
+  #controls #controlsClose{position:absolute;top:8px;right:10px;background:none;border:0;color:#f3e6d8;font-size:18px;cursor:pointer;padding:4px}
   #controls h3{margin:0 0 6px;color:#ffcf9e}
   #controls table{border-collapse:collapse}
   #controls td{padding:2px 14px 2px 0;vertical-align:top}
@@ -55,7 +56,7 @@
   <label class="chk"><input type="checkbox" id="optShowers"> 🌦 Rain showers on a timer</label>
   <div id="sliders"></div><button id="tuneReset" type="button">Reset sliders to defaults</button>
   <button id="bestReset" type="button">Reset best score &amp; burn record</button></details>
-<div id="controls"><h3>Controls</h3><table>
+<div id="controls"><button id="controlsClose" type="button" aria-label="Close controls">✕</button><h3>Controls</h3><table>
   <tr><td>← → / A D</td><td>Turn</td></tr>
   <tr><td>↑ ↓ / W S</td><td>Dive / climb (flying) · forward / back (walking)</td></tr>
   <tr><td>Shift</td><td>Boost (flying) · run (walking)</td></tr>
@@ -1276,6 +1277,11 @@ const togglePause = () => { if (state === 'play') setState('pause'); else if (st
 document.getElementById('playBtn').addEventListener('click', () => setState('play'));
 document.getElementById('resumeBtn').addEventListener('click', () => setState('play'));
 document.getElementById('controlsBtn').addEventListener('click', () => controlsEl.classList.toggle('show'));
+document.getElementById('controlsClose').addEventListener('click', () => controlsEl.classList.remove('show'));
+// clicking anywhere outside the panel closes it too (except the button that opens it)
+addEventListener('pointerdown', e => {
+  if (controlsEl.classList.contains('show') && !controlsEl.contains(e.target) && e.target.id !== 'controlsBtn') controlsEl.classList.remove('show');
+});
 document.getElementById('restartBtn').addEventListener('click', () => location.reload());
 menuEl.addEventListener('click', () => setTimeout(() => document.activeElement?.blur())); // keep the keyboard for the game
 addEventListener('keydown', e => {
