@@ -246,6 +246,7 @@ function addHouse(x, z, w, d, rotY) {
   m.position.set(x, 0, z); m.rotation.y = rotY; scene.add(m);
   const sideways = Math.abs(Math.sin(rotY)) > 0.5; // turned 90°: footprint swaps
   solid(x, z, (sideways ? d : w) / 2, (sideways ? w : d) / 2, h + rh, m);
+  if (Math.random() < 0.03) solids.at(-1).tnt = true; // secretly storing dynamite: blows up when it catches (see explode)
 }
 const TRUNK = tinted(cyl, '#5a3d26'), PINE = [tinted(cone, '#3f6b35'), tinted(cone, '#35602f')], CROWN = [tinted(ball, '#55803f'), tinted(ball, '#6a8a3c')];
 function addTree(x, z, s, round = Math.random() < 0.5) {
@@ -881,6 +882,29 @@ function ignite(b) {
   b.pts = (b.tree ? 5 : 10) * comboMult; addScore(b.pts); // remembered so a save can take it back
   missionEvent('burn', b); missionEvent('combo', comboMult);
   soundIgnite(Math.hypot(b.x - dragon.position.x, b.z - dragon.position.z));
+  if (b.tnt) explode(b);
+}
+// a dynamite house: a fireball and flying sparks; it and everything right next to it are flattened on the spot,
+// and things a little further off catch fire (including other dynamite houses)
+const BLAST = 12, BLAST_FIRE = 22;
+function explode(b) {
+  b.t = T.burnTime; // straight to a smoking ruin
+  addScore(200); banner('💥 Dynamite! +200', 2);
+  for (let k = 0; k < 140; k++) {
+    const v = arrowTmp.randomDirection(), sp = 0.4 + Math.random() * 0.9;
+    spawn(k % 3 ? 'fire' : 'spark', b.x + v.x * 2, b.top0 * 0.5 + Math.abs(v.y) * 2, b.z + v.z * 2,
+      v.x * sp, Math.abs(v.y) * sp + 0.2, v.z * sp, 1.5 + Math.random() * 2, 0.015 + Math.random() * 0.015);
+  }
+  for (let k = 0; k < 30; k++) spawn('smoke', b.x + (Math.random() - 0.5) * 8, b.top0, b.z + (Math.random() - 0.5) * 8,
+    (Math.random() - 0.5) * 0.2, 0.15 + Math.random() * 0.1, (Math.random() - 0.5) * 0.2, 3, 0.004);
+  const near = Math.max(0.15, 1 - Math.hypot(b.x - dragon.position.x, b.z - dragon.position.z) / 250);
+  roarShake = Math.max(roarShake, 1.2 * near); // the ground shakes, less from far away
+  burst('lowpass', 90, 1, 1.4 * near, 0.005, 1.6);
+  for (const o of flammable) {
+    const d = Math.hypot(o.x - b.x, o.z - b.z);
+    if (d < BLAST) { if (!o.burnt) ignite(o); if (o.t < T.burnTime) o.t = T.burnTime; } // flattened, even if already alight
+    else if (d < BLAST_FIRE && !o.burnt) ignite(o);
+  }
 }
 // a house the townsfolk can still save: alight but not yet black
 const savable = b => b.burnt && !b.tree && b.t < T.burnTime * 0.5;
