@@ -310,15 +310,16 @@ for (let i = 0; i < GRID.length - 1; i++) for (let j = 0; j < GRID.length - 1; j
   if (inner(a) && inner(b) && inner(c) && inner(e)) continue; // the castle sits here
   const x0 = CX + a + halfWidth(a), x1 = CX + b - halfWidth(b), z0 = CZ + c + halfWidth(c), z1 = CZ + e - halfWidth(e);
   const mx = (x0 + x1) / 2, mz = (z0 + z1) / 2, dist = Math.hypot(mx - CX, mz - CZ);
+  const corners = [[x0 + 4, z0 + 4], [x1 - 4, z0 + 4], [x0 + 4, z1 - 4], [x1 - 4, z1 - 4]]; // tree spots in an open block
   // market square: the two blocks in front of the castle gate
   if (Math.max(Math.abs(a), Math.abs(b)) <= 50 && c === -94) {
     road(x0, z0, x1, z1, '#a39a8a', 0.03);
-    for (const [tx, tz] of [[x0 + 4, z0 + 4], [x1 - 4, z0 + 4], [x0 + 4, z1 - 4], [x1 - 4, z1 - 4]]) marketTrees.push(addTree(tx, tz, 0.8, true));
+    for (const [tx, tz] of corners) marketTrees.push(addTree(tx, tz, 0.8, true));
     continue;
   }
   if (CHURCH_BLOCKS.some(([ca, cc]) => ca === a && cc === c)) { // churchyard: a church with trees in the corners
     addChurch(mx, mz + 2);
-    for (const [tx, tz] of [[x0 + 4, z0 + 4], [x1 - 4, z0 + 4], [x0 + 4, z1 - 4], [x1 - 4, z1 - 4]]) addTree(tx, tz, 0.7, false);
+    for (const [tx, tz] of corners) addTree(tx, tz, 0.7, false);
     continue;
   }
   if (Math.random() < 0.08) { // park
@@ -549,13 +550,14 @@ function updateSheep(dtS) {
   const dp = dragon.position;
   for (let i = 0; i < SHEEP; i++) {
     const s = sheep[i];
-    if (s.gone > 0) { // snatched: back in the flock after a while
-      if ((s.gone -= dtS) <= 0) { s.x = s.home.x + (Math.random() - 0.5) * 20; s.z = s.home.z + (Math.random() - 0.5) * 20; }
-      else { personMatrix.compose(ZERO, personQuat.identity(), ZERO); sheepMesh.setMatrixAt(i, personMatrix); continue; }
+    if (s.gone > 0) { // snatched (hidden): back in the flock after a while
+      if ((s.gone -= dtS) > 0) continue;
+      s.x = s.home.x + (Math.random() - 0.5) * 20; s.z = s.home.z + (Math.random() - 0.5) * 20;
     }
     const d = Math.hypot(dp.x - s.x, dp.z - s.z);
-    if (d < 3.5 && dp.y < 5) { // caught
+    if (d < 3.5 && dp.y < 5) { // caught: shrink to nothing until it respawns
       s.gone = 60; addScore(50); banner('🐑 Sheep snatched! +50', 1.5); if (ac) growl(); missionEvent('snatch');
+      personMatrix.compose(ZERO, personQuat.identity(), ZERO); sheepMesh.setMatrixAt(i, personMatrix);
       continue;
     }
     // bolt away from a low dragon or its fire
@@ -1489,7 +1491,7 @@ function loop() {
       if (pos.y < 0.5) { pos.y = 0.5; p.vel.y = Math.abs(p.vel.y) * 0.15; p.vel.x *= 1.3; p.vel.z *= 1.3; }
       // dragon fire sets houses and trees alight; hotter fire catches things a little further off
       const r = p.reach || 0;
-      if (pos.y < 17) for (const b of solids) // nothing flammable is taller than this
+      if (pos.y < 28) for (const b of solids) // nothing flammable is taller than this (church spires)
         if (b.obj && !b.burnt && pos.y < b.top + r && Math.abs(pos.x - b.x) < b.hw + r && Math.abs(pos.z - b.z) < b.hd + r) { ignite(b); break; }
     }
   }
