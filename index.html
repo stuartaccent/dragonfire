@@ -637,6 +637,8 @@ const TUNING = [
   ['bravery',      'Firefighters (% of townsfolk)', 0,  100,   5,      50],
   ['waterNeeded',  'Water to save a house',         0.5, 15,   0.5,    3],
   ['rebuildAfter', 'Rebuild ruins after (s, 0 = never)', 0, 600, 10,   120],
+  ['#', 'Sound'],
+  ['volume',       'Volume (%)',                    0,   100,   5,      50],
 ];
 const SLIDERS = TUNING.filter(e => e[0] !== '#');
 const T = Object.fromEntries(SLIDERS.map(([k, , , , , d]) => [k, d]));
@@ -958,12 +960,13 @@ for (const name of ['roar', 'growl', 'flap', 'fire']) {
   a.loop = name === 'flap' || name === 'fire';
   a.addEventListener('canplaythrough', () => clips[name] = a, { once: true });
 }
-const playClip = (a, vol) => { a.currentTime = 0; a.volume = muted ? 0 : vol; a.play().catch(() => {}); };
+const vol = () => T.volume / 100; // overall volume slider, applied to both synth sounds and recordings
+const playClip = (a, v) => { a.currentTime = 0; a.volume = muted ? 0 : v * vol(); a.play().catch(() => {}); };
 // fade a looping clip toward a target volume, pausing it once silent
 function loopClip(a, target, rate) {
   if (!a) return;
   a.level = (a.level || 0) + (target - (a.level || 0)) * rate;
-  a.volume = muted ? 0 : Math.min(1, a.level);
+  a.volume = muted ? 0 : Math.min(1, a.level) * vol();
   if (a.level > 0.01 && a.paused) a.play().catch(() => {});
   else if (a.level <= 0.01 && !a.paused) a.pause();
 }
@@ -1045,7 +1048,7 @@ function buildRoar(ctx, dest, noise, t) {
 function updateAudio(breathing, climb) {
   if (!sfx) return;
   const t = ac.currentTime, set = (param, v, tc = 0.05) => param.setTargetAtTime(v, t, tc);
-  set(sfx.master.gain, muted ? 0 : 0.7, 0.1);
+  set(sfx.master.gain, muted ? 0 : 0.7 * vol(), 0.1);
   // recordings play outside Web Audio, so they're muted directly
   if (muted) for (const n of ['roar', 'growl']) if (clips[n]) clips[n].volume = 0;
   loopClip(clips.fire, breathing ? 1 : 0, breathing ? 0.4 : 0.08);
