@@ -584,7 +584,7 @@ document.getElementById('tuneReset').addEventListener('click', () => {
 });
 
 // world toggles (night / rain / showers), also remembered in this browser
-const opts = { night: true, rain: false, showers: false };
+const opts = { night: true, rain: false, showers: true };
 try { const s = JSON.parse(localStorage.getItem('dragonOpts') || '{}'); for (const k in opts) if (typeof s[k] === 'boolean') opts[k] = s[k]; } catch {}
 const optBoxes = { night: 'optNight', rain: 'optRain', showers: 'optShowers' };
 // timed showers: dry for T.showerEvery s, then rain for T.showerLength s, repeating
