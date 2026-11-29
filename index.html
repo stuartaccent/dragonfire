@@ -259,6 +259,29 @@ function addTree(x, z, s, round = Math.random() < 0.5) {
   return solids.at(-1);
 }
 const marketTrees = []; // for the "torch the market" mission
+// a church: long nave (tall glowing windows) with a bell tower and spire at its south end; nave and tower burn separately
+function addChurch(x, z) {
+  const W = 9, D = 18, H = 8, R = 3, win = [];
+  for (const s of [-1, 1]) for (let k = -2; k <= 2; k++)
+    win.push(tinted(box, '#3a3550', 1).scale(0.15, 2.6, 1.1).translate(s * W / 2, H * 0.55, k * 3.2));
+  const nave = new THREE.Mesh(mergeGeometries([
+    tinted(box, '#d8cfc0').scale(W, H, D).translate(0, H / 2, 0),
+    tinted(roofGeo, '#4b5560').scale(W / 1.6, R / 1.5, D * 1.04).translate(0, H + R / 2, 0),
+    tinted(box, '#3b2a1e').scale(2, 3.5, 0.15).translate(0, 1.75, D / 2), ...win, // north door
+  ]), townMat);
+  nave.position.set(x, 0, z); scene.add(nave);
+  solid(x, z, W / 2, D / 2, H + R, nave);
+  const TW = 5, TH = 18, tz = z - D / 2 - TW / 2 + 0.5;
+  const tower = new THREE.Mesh(mergeGeometries([
+    tinted(box, '#cfc5b4').scale(TW, TH, TW).translate(0, TH / 2, 0),
+    tinted(box, '#3a3550', 1).scale(1.2, 2, TW + 0.1).translate(0, TH - 3, 0), // belfry openings
+    tinted(box, '#3a3550', 1).scale(TW + 0.1, 2, 1.2).translate(0, TH - 3, 0),
+    tinted(cone, '#3d4a5c').scale(TW * 0.75, 9, TW * 0.75).translate(0, TH + 4.5, 0),
+  ]), townMat);
+  tower.position.set(x, 0, tz); scene.add(tower);
+  solid(x, tz, TW / 2, TW / 2, TH + 9, tower);
+}
+const CHURCH_BLOCKS = [[-138, -138], [94, -138], [-138, 94], [94, 94]]; // [west edge, south edge] of each churchyard block
 
 // streets: grid lines (offsets from the castle centre); 0 = main roads, ±50 = ring road round the walls
 const GRID = [-182, -138, -94, -50, 0, 50, 94, 138, 182], EDGE = 182, COUNTRY = 350;
@@ -291,6 +314,11 @@ for (let i = 0; i < GRID.length - 1; i++) for (let j = 0; j < GRID.length - 1; j
   if (Math.max(Math.abs(a), Math.abs(b)) <= 50 && c === -94) {
     road(x0, z0, x1, z1, '#a39a8a', 0.03);
     for (const [tx, tz] of [[x0 + 4, z0 + 4], [x1 - 4, z0 + 4], [x0 + 4, z1 - 4], [x1 - 4, z1 - 4]]) marketTrees.push(addTree(tx, tz, 0.8, true));
+    continue;
+  }
+  if (CHURCH_BLOCKS.some(([ca, cc]) => ca === a && cc === c)) { // churchyard: a church with trees in the corners
+    addChurch(mx, mz + 2);
+    for (const [tx, tz] of [[x0 + 4, z0 + 4], [x1 - 4, z0 + 4], [x0 + 4, z1 - 4], [x1 - 4, z1 - 4]]) addTree(tx, tz, 0.7, false);
     continue;
   }
   if (Math.random() < 0.08) { // park
