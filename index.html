@@ -916,6 +916,46 @@ function updateWeather(f) {
   }
   rainGeo.attributes.position.needsUpdate = true;
 }
+// lightning in the rain: a jagged bolt somewhere around the dragon, a flickering flash over everything, then thunder
+// (sooner and sharper the closer the strike)
+const flashLight = new THREE.AmbientLight('#cfd8ff', 0); scene.add(flashLight);
+const BOLT_PTS = 12, boltPos = new Float32Array(BOLT_PTS * 3), boltGeo = new THREE.BufferGeometry();
+boltGeo.setAttribute('position', new THREE.BufferAttribute(boltPos, 3));
+const bolt = new THREE.Line(boltGeo, new THREE.LineBasicMaterial({ color: new THREE.Color(3, 3, 4), transparent: true, toneMapped: false, fog: false }));
+bolt.frustumCulled = false; bolt.visible = false; scene.add(bolt);
+let lightningT = 4, flash = 0;
+function updateLightning(dtS) {
+  if (!raining()) { flash = 0; flashLight.intensity = 0; bolt.visible = false; return; }
+  if ((lightningT -= dtS) <= 0) {
+    lightningT = 5 + Math.random() * 12; flash = 1;
+    // strike somewhere 60-220 away, usually a house or tree (which catches fire), else open ground
+    const dp = dragon.position;
+    let hit = null, ex, ez, ey = 0;
+    for (let k = 0; k < 12 && !hit; k++) {
+      const b = flammable[Math.random() * flammable.length | 0], dd = Math.hypot(b.x - dp.x, b.z - dp.z);
+      if (!b.burnt && dd > 60 && dd < 220) hit = b;
+    }
+    if (hit) { ex = hit.x; ez = hit.z; ey = hit.top; }
+    else { const a = Math.random() * Math.PI * 2, dd = 60 + Math.random() * 160; ex = dp.x + Math.cos(a) * dd; ez = dp.z + Math.sin(a) * dd; }
+    for (let i = 0; i < BOLT_PTS; i++) { // zig-zag down from the clouds, wandering most in the middle, landing on the target
+      const u = i / (BOLT_PTS - 1), wob = Math.sin(u * Math.PI) * 10;
+      boltPos.set([ex + (Math.random() - 0.5) * wob, 90 + (ey - 90) * u, ez + (Math.random() - 0.5) * wob], i * 3);
+    }
+    boltGeo.attributes.position.needsUpdate = true;
+    if (hit) ignite(hit);
+    const d = Math.hypot(ex - dp.x, ez - dp.z), near = Math.max(0.2, 1 - d / 300);
+    setTimeout(() => { // thunder: the recording (sounds/strike.mp3) if loaded, else a synth crack (if close) and rumble
+      if (clips.strike) { playCopy(clips.strike, near); return; }
+      if (near > 0.6) burst('bandpass', 1200, 0.8, 0.35 * near, 0.002, 0.3);
+      burst('lowpass', 80, 0.7, 0.9 * near, 0.05, 2.8);
+    }, d * 6);
+  }
+  if (flash <= 0) { flashLight.intensity = 0; bolt.visible = false; return; }
+  flash -= dtS * 4;
+  const on = Math.random() < 0.7 ? 1 : 0.15; // flicker
+  flashLight.intensity = Math.max(0, flash) * on * (opts.night ? 3 : 1.5);
+  bolt.visible = flash > 0.4; bolt.material.opacity = on;
+}
 // apply night/rain to sky, fog, lights, clouds and lit windows
 function applyEnv() {
   const n = opts.night, r = raining();
@@ -1177,7 +1217,7 @@ function soundIgnite(dist) { // low "whoomph", quieter further away
 // recorded sounds in sounds/ (from Pixabay); any missing file falls back to the synthesized version.
 // <audio> elements (not fetch) so they also work when index.html is opened straight from disk.
 const clips = {};
-for (const name of ['roar', 'growl', 'flap', 'fire', 'baa', 'explosion']) {
+for (const name of ['roar', 'growl', 'flap', 'fire', 'baa', 'explosion', 'strike']) {
   const a = new Audio(`sounds/${name}.mp3`); a.preload = 'auto';
   a.loop = name === 'flap' || name === 'fire';
   a.addEventListener('canplaythrough', () => clips[name] = a, { once: true });
@@ -1787,6 +1827,7 @@ function loop() {
   updateSheep(dt);
   updateMissions(dt);
   updateShowers(dt);
+  updateLightning(dt);
   updateHud(realDt);
 
   // chase camera behind and above; right-drag or the right stick swings it round, and it eases back on release

@@ -5,6 +5,7 @@ roar.mp3       "Epic Dragon Roar"        https://pixabay.com/sound-effects/film-
 growl.mp3      "Dragon Growl"            https://pixabay.com/sound-effects/horror-dragon-growl-364483/
 fire.mp3       "Dragon breathing fire"   https://pixabay.com/sound-effects/film-special-effects-dragon-breathing-fire-364475/
 flap.mp3       "Dragon Wings Flapping"   https://pixabay.com/sound-effects/film-special-effects-dragon-wings-flapping-478385/
+strike.mp3     "Lightning Strike" (#386161)  https://cdn.pixabay.com/download/audio/2025/08/07/audio_a8ff2bcf54.mp3?filename=dragon-studio-lightning-strike-386161.mp3
 
 By cartoon_music:
 baa.mp3        "Cartoon sheep - baa"     https://pixabay.com/sound-effects/film-special-effects-cartoon-sheep-baa-517354/
