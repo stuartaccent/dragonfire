@@ -157,7 +157,7 @@ scene.add(sun, sun.target);
 const mat = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, flatShading: true, roughness: 0.75, ...extra });
 const M = {
   body: mat('#9a2416'), dark: mat('#5a120b'), belly: mat('#d9a441'),
-  wing: mat('#5e150d', { side: THREE.DoubleSide }), bone: mat('#2e0905'), horn: mat('#e6dcc4'),
+  wing: mat('#5e150d', { side: THREE.DoubleSide, emissive: '#ff5a1a', emissiveIntensity: 0 }), bone: mat('#2e0905'), horn: mat('#e6dcc4'),
   eye: mat('#ff9a1f', { emissive: '#ff7a00', emissiveIntensity: 1.5 }),
 };
 const ball = new THREE.SphereGeometry(1, 12, 10), cone = new THREE.ConeGeometry(1, 1, 6);
@@ -412,42 +412,68 @@ dragon.rotation.order = 'YXZ';
 dragon.position.set(0, 55, 0);
 scene.add(dragon);
 
-add(dragon, ball, M.body, [0, 0, 0], [0.9, 0.8, 1.6]);
+// body: a turned profile (narrow rump, waist, deep chest, shoulders), shaded darker along the back
+const bodyGeo = new THREE.LatheGeometry([[0, -1.95], [0.3, -1.8], [0.62, -1.3], [0.78, -0.7], [0.72, -0.1], [0.88, 0.6], [0.8, 1.15], [0.5, 1.65], [0, 1.85]]
+  .map(([r, z]) => new THREE.Vector2(r, z)), 14).rotateX(Math.PI / 2).scale(1, 0.85, 1); // lathe axis y -> forward z
+{
+  const pos = bodyGeo.attributes.position, col = new Float32Array(pos.count * 3), back = new THREE.Color('#6a160c'), under = new THREE.Color('#b83a22'), c = new THREE.Color();
+  for (let i = 0; i < pos.count; i++) c.copy(under).lerp(back, THREE.MathUtils.smoothstep(pos.getY(i), -0.6, 0.6)).toArray(col, i * 3);
+  bodyGeo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+}
+add(dragon, bodyGeo, mat('#ffffff', { vertexColors: true }), [0, 0, 0]);
 add(dragon, ball, M.belly, [0, -0.25, 0.1], [0.75, 0.6, 1.4]);
 M.belly.emissive.set('#ff6a1a'); M.belly.emissiveIntensity = 0; // glows when breathing fire
 const neckMats = [];
 let throatGlow = 0;
 for (let z = -1.1; z <= 1.1; z += 0.44)
-  add(dragon, cone, M.dark, [0, 0.8 * Math.sqrt(1 - (z / 1.6) ** 2), z], [0.13, 0.45, 0.13], [-0.4, 0, 0]);
-
-// neck: spheres along a curve up to the head
-const neckCurve = new THREE.CatmullRomCurve3([new THREE.Vector3(0, 0.3, 1.2), new THREE.Vector3(0, 0.9, 2.0), new THREE.Vector3(0, 1.5, 2.6)]);
-for (let i = 0; i <= 6; i++) {
-  const p = neckCurve.getPoint(i / 6), r = 0.5 - i * 0.03;
-  // each neck segment gets its own material so the fire-glow can pulse up the throat (see loop)
-  const m = M.body.clone(); m.emissive.set('#ff4a0a'); m.emissiveIntensity = 0; neckMats.push(m);
-  add(dragon, ball, m, [p.x, p.y, p.z], [r, r, r]);
-  add(dragon, cone, M.dark, [p.x, p.y + r * 0.9, p.z], [0.08, 0.3, 0.08], [-0.5, 0, 0]);
-}
+  add(dragon, cone, M.horn, [0, 0.7 * Math.sqrt(1 - (z / 1.9) ** 2), z], [0.13, 0.45, 0.13], [-0.4, 0, 0]);
 
 const head = new THREE.Group(); head.position.set(0, 1.75, 3.0); head.rotation.order = 'YXZ'; dragon.add(head);
+// neck: segments laid each frame along a curve from the shoulders to just behind wherever the head is (poseNeck)
+const neck = [];
+for (let i = 0; i <= 6; i++) {
+  const r = 0.5 - i * 0.03, g = new THREE.Group(); dragon.add(g);
+  // each neck segment gets its own material so the fire-glow can pulse up the throat (see loop)
+  const m = M.body.clone(); m.emissive.set('#ff4a0a'); m.emissiveIntensity = 0; neckMats.push(m);
+  add(g, ball, m, [0, 0, 0], [r, r, r]);
+  add(g, cone, M.horn, [0, r * 0.9, 0], [0.08, 0.3, 0.08], [-0.5, 0, 0]);
+  neck.push(g);
+}
+const NECK_BASE = new THREE.Vector3(0, 0.3, 1.2), neckMid = new THREE.Vector3(), neckEnd = new THREE.Vector3();
+function poseNeck() { // a quadratic curve: base -> a bend that follows the head -> just behind the head
+  const h = head.position;
+  neckMid.set(h.x * 0.35, 0.9 + (h.y - 1.75) * 0.5, 2.0 + (h.z - 3.0) * 0.5);
+  neckEnd.set(h.x * 0.9, h.y - 0.25, h.z - 0.4);
+  neck.forEach((g, i) => {
+    const u = i / 6, a = (1 - u) ** 2, b = 2 * (1 - u) * u, c = u * u;
+    g.position.set(0, 0, 0).addScaledVector(NECK_BASE, a).addScaledVector(neckMid, b).addScaledVector(neckEnd, c);
+  });
+}
+poseNeck();
+
 add(head, ball, M.body, [0, 0, 0], [0.42, 0.36, 0.5]);
 add(head, ball, M.body, [0, -0.04, 0.6], [0.26, 0.2, 0.6]);       // snout
-add(head, ball, M.dark, [0, -0.24, 0.45], [0.22, 0.1, 0.55]);     // jaw
+// lower jaw: hinged at the back of the mouth, drops open to breathe fire and wide to roar
+const jaw = new THREE.Group(); jaw.position.set(0, -0.14, 0.05); head.add(jaw);
+add(jaw, ball, M.dark, [0, -0.1, 0.4], [0.22, 0.1, 0.55]);
+const eyes = [];
 for (const s of [-1, 1]) {
   add(head, cone, M.horn, [s * 0.22, 0.3, -0.35], [0.09, 0.8, 0.09], [-1.1, 0, -s * 0.35]);
   add(head, cone, M.horn, [s * 0.3, 0.05, -0.35], [0.05, 0.4, 0.05], [-1.3, 0, -s * 0.9]);
-  add(head, ball, M.eye, [s * 0.25, 0.12, 0.25], [0.07, 0.06, 0.07]);
+  eyes.push(add(head, ball, M.eye, [s * 0.25, 0.12, 0.25], [0.07, 0.06, 0.07]));
   add(head, cone, M.horn, [s * 0.12, -0.18, 0.85], [0.03, 0.12, 0.03], [Math.PI, 0, 0]); // fang
+  add(jaw, cone, M.horn, [s * 0.1, 0, 0.75], [0.025, 0.1, 0.025]);                      // lower tooth
 }
 const mouth = new THREE.Object3D(); mouth.position.set(0, -0.14, 1.2); head.add(mouth);
 
 // wings: a flat membrane shape with bones, hinged at the shoulder
-function bone(parent, a, b, r) {
+function bone(parent, a, b, r, rEnd = r, m0 = M.bone) { // a rod from a to b, radius r tapering to rEnd
   const dir = new THREE.Vector3().subVectors(b, a), len = dir.length();
-  const m = add(parent, new THREE.CylinderGeometry(r, r, len, 5), M.bone, [(a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2]);
+  const m = add(parent, new THREE.CylinderGeometry(rEnd, r, len, 7), m0, [(a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2]);
   m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
 }
+// each wing is two panels: the inner one on the arm, the outer one hinged at the wrist so it can trail
+// behind the flap and fold away when landed
 const wings = [];
 for (const side of [-1, 1]) {
   const pivot = new THREE.Group(); pivot.position.set(side * 0.6, 0.5, 0.4); dragon.add(pivot);
@@ -455,28 +481,39 @@ for (const side of [-1, 1]) {
   // 2D outline: x = out from body, y = forward
   const elbow = [1.3, 0.8], wrist = [2.7, 1.1], root = [0, -1.0];
   const tips = [[4.1, -0.3], [3.4, -1.6], [2.1, -2.3], [0.8, -1.9]];
-  const s = new THREE.Shape();
-  s.moveTo(0, 0.4); s.lineTo(...elbow); s.lineTo(...wrist); s.lineTo(...tips[0]);
-  let prev = tips[0];
-  for (const p of [...tips.slice(1), root]) { // scalloped edge bowing in toward the wrist
-    const mx = (prev[0] + p[0]) / 2, my = (prev[1] + p[1]) / 2;
-    s.quadraticCurveTo(mx + (wrist[0] - mx) * 0.3, my + (wrist[1] - my) * 0.3, ...p);
-    prev = p;
-  }
-  const geo = new THREE.ShapeGeometry(s, 8); geo.rotateX(Math.PI / 2); // lay flat: shape y -> +Z
-  w.add(new THREE.Mesh(geo, M.wing));
-  const v = ([x, y]) => new THREE.Vector3(x, 0.02, y);
-  bone(w, v([0, 0.4]), v(elbow), 0.07); bone(w, v(elbow), v(wrist), 0.06);
-  for (const t of tips) bone(w, v(wrist), v(t), 0.03);
-  add(w, cone, M.horn, [wrist[0], 0.05, wrist[1] + 0.15], [0.05, 0.25, 0.05], [Math.PI / 2, 0, 0]); // wing claw
-  wings.push({ pivot, side });
+  const scallop = (sh, a, b) => { // edge between two finger tips, bowing in toward the wrist
+    const mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2;
+    sh.quadraticCurveTo(mx + (wrist[0] - mx) * 0.3, my + (wrist[1] - my) * 0.3, ...b);
+  };
+  const inner = new THREE.Shape(), outer = new THREE.Shape();
+  inner.moveTo(0, 0.4); inner.lineTo(...elbow); inner.lineTo(...wrist); inner.lineTo(...tips[2]);
+  scallop(inner, tips[2], tips[3]); scallop(inner, tips[3], root);
+  outer.moveTo(...wrist); outer.lineTo(...tips[0]); scallop(outer, tips[0], tips[1]); scallop(outer, tips[1], tips[2]); outer.lineTo(...wrist);
+  const flat = sh => new THREE.ShapeGeometry(sh, 8).rotateX(Math.PI / 2); // lay flat: shape y -> +Z
+  w.add(new THREE.Mesh(flat(inner), M.wing));
+  const tip = new THREE.Group(); tip.position.set(wrist[0], 0, wrist[1]); w.add(tip);
+  tip.add(new THREE.Mesh(flat(outer).translate(-wrist[0], 0, -wrist[1]), M.wing));
+  const v = ([x, y], o = [0, 0]) => new THREE.Vector3(x - o[0], 0.02, y - o[1]);
+  // the arm along the leading edge: thick and muscled like a limb (it doubles as a front leg), knobbly at the joints
+  bone(w, v([0, 0.4]), v(elbow), 0.2, 0.14, M.body); bone(w, v(elbow), v(wrist), 0.14, 0.1, M.body);
+  add(w, ball, M.body, [elbow[0], 0.02, elbow[1]], [0.16, 0.16, 0.16]); add(w, ball, M.body, [wrist[0], 0.02, wrist[1]], [0.13, 0.13, 0.13]);
+  bone(w, v(wrist), v(tips[2]), 0.03); bone(w, v(wrist), v(tips[3]), 0.03);
+  bone(tip, v(wrist, wrist), v(tips[0], wrist), 0.03); bone(tip, v(wrist, wrist), v(tips[1], wrist), 0.03);
+  for (const c of [-1, 0, 1]) // a cluster of hooked claws at the wrist, the ones it walks on
+    add(w, cone, M.horn, [wrist[0] + c * 0.09, -0.04, wrist[1] + 0.2], [0.06, c ? 0.3 : 0.4, 0.06], [Math.PI / 2 + 0.35, c * 0.4, 0]);
+  // hinge along the wrist -> middle finger line; a positive angle swings the outer panel down
+  const axis = new THREE.Vector3(tips[2][0] - wrist[0], 0, tips[2][1] - wrist[1]).normalize();
+  wings.push({ pivot, side, tip, axis, fold: 0 });
 }
+// landed, it walks on its folded wings like a bat: arm angled down so the wrist claw is on the ground,
+// fingers folded up and back over the arm (WALK_TILT drops the 2.9-long arm ~1.8 from the shoulder to the ground)
+const WING_FOLDED = -2.5, WALK_TILT = 0.7, WALK_REACH = -0.3;
 
-const legs = []; // back legs: tucked in flight, stride when walking
+const legs = []; // back legs: tucked in flight, stride when walking (the folded wings are its front legs)
 for (const s of [-1, 1]) {
   const hip = new THREE.Group(); hip.position.set(s * 0.45, -0.45, -0.5); dragon.add(hip);
   add(hip, new THREE.CapsuleGeometry(0.17, 0.5, 3, 6), M.body, [0, -0.35, 0]);
-  add(hip, cone, M.horn, [0, -0.75, 0.12], [0.05, 0.15, 0.05], [1.6, 0, 0]);
+  for (const c of [-1, 0, 1]) add(hip, cone, M.horn, [c * 0.08, -0.72, 0.12], [0.04, 0.15, 0.04], [1.6, c * 0.4, 0]); // claws
   hip.rotation.x = 1.0; legs.push({ hip, s });
 }
 
@@ -485,10 +522,10 @@ const tail = [];
 for (let i = 0; i < 18; i++) {
   const r = 0.5 * (1 - i / 18) + 0.07;
   const seg = add(dragon, ball, M.body, [0, 0, 0], [r, r, r]);
-  if (i % 2 === 0) add(seg, cone, M.dark, [0, 0.95, 0], [0.25, 0.7, 0.25], [-0.5, 0, 0]);
+  if (i % 2 === 0) add(seg, cone, M.horn, [0, 0.95, 0], [0.25, 0.7, 0.25], [-0.5, 0, 0]);
   tail.push(seg);
 }
-add(tail.at(-1), cone, M.dark, [0, 0, -1.8], [2.5, 3, 0.5], [-Math.PI / 2, 0, 0]);
+add(tail.at(-1), cone, M.horn, [0, 0, -1.8], [2.5, 3, 0.5], [-Math.PI / 2, 0, 0]);
 
 // ---------- castle defenders: purely for show, their arrows can't hurt the dragon ----------
 const figure = (tunic, extra = []) => mergeGeometries([
@@ -894,6 +931,7 @@ function applyEnv() {
   stars.visible = n && !r;
   cloudMat.color.set(n ? '#3a4258' : r ? '#8a8e94' : '#ffffff'); cloudMat.emissive.set(n ? '#0a1020' : r ? '#202326' : '#ffb27a');
   nightGlow.value = n ? 1.1 : 0;
+  M.eye.emissiveIntensity = n ? 3 : 1.5; // the dragon's eyes glow in the dark
   bloom.strength = n ? 1.0 : 0.8;
   rainLines.visible = r;
 }
@@ -1531,6 +1569,7 @@ function updatePeople(dtS) {
 peopleBody.frustumCulled = peopleHead.frustumCulled = false; // instances spread over the whole town
 
 // ---------- main loop ----------
+let tailBend = 0, tailLift = 0, blinkT = 3;
 let yaw = 0, pitch = 0, roll = 0, speed = 0.45, phase = 0, amp = 0.7, walkPhase = 0, bobY = 0;
 let heat = 0; // 0..1: builds up the longer fire is held (T.heatTime s to full), drops fast on release
 const GROUND_Y = 1.3;
@@ -1573,12 +1612,17 @@ function loop() {
     walkPhase += Math.abs(sp) * 1.6 * f; speed = 0; amp += -amp * Math.min(1, 0.2 * f);
     pitch += (-0.06 - pitch) * Math.min(1, 0.2 * f); roll = Math.sin(walkPhase) * 0.05 * Math.min(1, Math.abs(fwd) * 2);
     bobY = Math.abs(Math.sin(walkPhase)) * 0.12 * Math.abs(fwd); dragon.position.y += bobY;
-    // wings folded back along the body, legs striding
-    for (const { pivot, side } of wings) {
-      pivot.rotation.y += (side * 1.3 - pivot.rotation.y) * Math.min(1, 0.15 * f);
-      pivot.rotation.z += (side * -0.55 - pivot.rotation.z) * Math.min(1, 0.15 * f);
+    // four-footed walk on back legs and folded wings, diagonal pairs together; a wing lifts as it swings forward
+    const stride = Math.min(1, Math.abs(fwd) * 2);
+    for (const wg of wings) {
+      const ph = walkPhase + (wg.side > 0 ? Math.PI : 0);
+      const wantY = wg.side * (WALK_REACH + Math.sin(ph) * 0.3 * stride);
+      const wantZ = wg.side * -(WALK_TILT - Math.max(0, -Math.cos(ph)) * 0.2 * stride);
+      wg.pivot.rotation.y += (wantY - wg.pivot.rotation.y) * Math.min(1, 0.25 * f);
+      wg.pivot.rotation.z += (wantZ - wg.pivot.rotation.z) * Math.min(1, 0.25 * f);
+      wg.fold += (WING_FOLDED - wg.fold) * Math.min(1, 0.12 * f);
     }
-    for (const { hip, s } of legs) hip.rotation.x = 0.15 + Math.sin(walkPhase + (s > 0 ? 0 : Math.PI)) * 0.55 * Math.min(1, Math.abs(fwd) * 2);
+    for (const { hip, s } of legs) hip.rotation.x = 0.15 + Math.sin(walkPhase + (s > 0 ? 0 : Math.PI)) * 0.55 * stride;
   } else {
     bobY = 0;
     climb = clamp1(held('ArrowDown', 'KeyS') - held('ArrowUp', 'KeyW') + (pad?.ly || 0)); // flight-sim: up = dive
@@ -1600,20 +1644,24 @@ function loop() {
     }
     amp += ((climb < 0 ? 0.12 : 0.7) - amp) * 0.05 * f;
     phase += (0.1 + (climb > 0 ? 0.06 : 0) + boost * 0.05) * f;
-    for (const { pivot, side } of wings) {
-      pivot.rotation.y += -pivot.rotation.y * Math.min(1, 0.15 * f); // unfold
-      pivot.rotation.z = side * (0.1 + Math.sin(phase) * amp);
+    for (const wg of wings) {
+      wg.pivot.rotation.y += -wg.pivot.rotation.y * Math.min(1, 0.15 * f); // unfold
+      wg.pivot.rotation.z = wg.side * (0.1 + Math.sin(phase) * amp);
+      // the outer panel trails the stroke: up on the downstroke, down on the upstroke
+      wg.fold += ((Math.sin(phase) - Math.sin(phase - 0.9)) * amp * 0.8 - wg.fold) * Math.min(1, 0.2 * f);
     }
     for (const { hip } of legs) hip.rotation.x += (1.0 - hip.rotation.x) * Math.min(1, 0.1 * f); // tuck
   }
   dragon.rotation.set(pitch, yaw, roll);
+  for (const wg of wings) wg.tip.quaternion.setFromAxisAngle(wg.axis, wg.fold);
 
+  // tail: a lazy wave, swinging out wide in turns and trailing low in climbs (bend/lift ease in, so it lags)
+  tailBend += (turn - tailBend) * Math.min(1, 0.04 * f); tailLift += (climb - tailLift) * Math.min(1, 0.04 * f);
   tail.forEach((seg, i) => {
     const n = i + 1;
-    seg.position.set(Math.sin(t * 3 - n * 0.45) * n * 0.02 + roll * n * 0.05,
-      -0.1 - n * 0.025 + pitch * n * 0.06, -1.3 - n * 0.36);
+    seg.position.set(Math.sin(t * 3 - n * 0.45) * n * 0.02 + roll * n * 0.05 - tailBend * n * n * 0.004,
+      -0.1 - n * 0.025 + pitch * n * 0.06 - tailLift * n * n * 0.002, -1.3 - n * 0.36);
   });
-  head.position.y = 1.75 + Math.sin(t * 2) * 0.05;
 
   // head aim: toward the mouse while mouse-firing, or the right stick while the gamepad fires (clamped so the neck doesn't twist)
   let wantYaw = 0, wantPitch = ac && ac.currentTime < roarUntil ? -0.5 : 0; // head tips up to roar
@@ -1630,6 +1678,13 @@ function loop() {
   headYaw += (wantYaw - headYaw) * Math.min(1, 0.2 * f);
   headPitch += (wantPitch - headPitch) * Math.min(1, 0.2 * f);
   head.rotation.set(headPitch, headYaw, 0);
+  // the head leans toward where it's looking, stretches out in a dive and pulls back in a climb; the neck follows
+  head.position.set(Math.sin(headYaw) * 0.5, 1.75 + Math.sin(t * 2) * 0.05 - headPitch * 0.35 - pitch * 0.4,
+    3.0 + pitch * 0.8 - Math.abs(headYaw) * 0.25);
+  poseNeck();
+  // slow blinks every few seconds
+  if ((blinkT -= dt) < 0) blinkT = 2.5 + Math.random() * 4;
+  for (const e of eyes) e.scale.y = blinkT < 0.12 ? 0.01 : 0.06;
 
   // fire
   const breathing = keys.Space || mouseFire || !!pad?.fire;
@@ -1640,6 +1695,17 @@ function loop() {
   throatGlow += ((breathing ? 0.5 + heat * 1.3 : 0) - throatGlow) * Math.min(1, (breathing ? 0.25 : 0.06) * f);
   M.belly.emissiveIntensity = throatGlow * (0.9 + Math.sin(t * 11) * 0.15 + Math.random() * 0.15);
   neckMats.forEach((m, i) => { m.emissiveIntensity = throatGlow * (0.6 + 0.4 * Math.sin(t * 16 - i * 1.1)) * (0.7 + i * 0.08); });
+  // jaw: open to breathe fire (wider with heat), wide to roar or growl
+  const roaring = ac && ac.currentTime < roarUntil;
+  jaw.rotation.x += ((roaring ? 0.65 : breathing ? 0.3 + heat * 0.2 : 0) - jaw.rotation.x) * Math.min(1, 0.3 * f);
+  // wisps of smoke from the nostrils, thicker for a while after breathing fire
+  if (!breathing && frameNo % (throatGlow > 0.05 ? 3 : 24) === 0) for (const sx of [-0.08, 0.08]) {
+    head.localToWorld(arrowTmp.set(sx, 0.06, 1.1));
+    spawn('smoke', arrowTmp.x, arrowTmp.y, arrowTmp.z, 0, 0.015, 0, 0.25, 0.02);
+  }
+  // wing membranes glow red when the sun or moon is behind them
+  const backlit = Math.max(0, camera.getWorldDirection(look).dot(lightDir)) ** 3;
+  M.wing.emissiveIntensity = backlit * (opts.night ? 0.25 : 0.7) * (raining() ? 0.3 : 1);
   mouthLight.intensity += ((breathing ? 400 * (1 + heat * 1.5) * (0.7 + Math.random() * 0.6) : 0) - mouthLight.intensity) * 0.3;
   if (breathing) {
     mouth.getWorldPosition(mouthPos); mouth.getWorldDirection(mouthDir);
