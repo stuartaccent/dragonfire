@@ -1217,8 +1217,11 @@ const soundBow = p => burst('bandpass', 1700, 7, 0.1 * nearVol(p), 0.004, 0.12);
 const soundBallista = p => burst('lowpass', 170, 1, 0.45 * nearVol(p), 0.01, 0.35);
 const soundGlance = () => burst('highpass', 3200, 2, 0.15, 0.002, 0.09);
 const soundSteam = p => burst('highpass', 1400, 0.6, 0.3 * nearVol(p), 0.04, 0.9); // fire hissing out
+let roarReady = 0; // a roar can't be re-triggered sooner than this (but it does cut off a growl)
 function roar() {
-  if (!sfx || ac.currentTime < roarUntil) return;
+  if (!sfx || ac.currentTime < roarReady) return;
+  roarReady = ac.currentTime + 1;
+  if (clips.growl && !clips.growl.paused) clips.growl.pause();
   if (clips.roar) {
     playClip(clips.roar, 1);
     roarUntil = ac.currentTime + (clips.roar.duration || 3);
